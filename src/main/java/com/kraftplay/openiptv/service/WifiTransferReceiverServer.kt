@@ -32,11 +32,19 @@ class WifiTransferReceiverServer(private val onPayload: (String) -> Boolean) {
         val request = line().split(' ')
         var length = 0
         while (true) { val h = line(); if (h.isEmpty()) break; if (h.substringBefore(':').equals("Content-Length", true)) length = h.substringAfter(':').trim().toIntOrNull() ?: 0 }
-        if (request.size < 2 || request[0] != "POST" || request[1].substringBefore('?') != path || length !in 1..50_000_000) { respond(client, 400, "Invalid request"); return }
-        val bytes = ByteArray(length); var offset = 0
-        while (offset < length) { val n = input.read(bytes, offset, length - offset); if (n < 0) break; offset += n }
-        if (offset != length) { respond(client, 400, "Incomplete payload"); return }
-        val ok = runCatching { onPayload(String(bytes, Charsets.UTF_8)) }.getOrDefault(false)
+        if (request.size < 2 || request[0] != "POST" || request[1].substringBefore('?') != path || length !in 1..10_000_000) { respond(client, 400, "Invalid request"); return }
+        val baos = java.io.ByteArrayOutputStream(length)
+        val buffer = ByteArray(8192)
+        var remaining = length
+        while (remaining > 0) {
+            val toRead = minOf(buffer.size, remaining)
+            val n = input.read(buffer, 0, toRead)
+            if (n < 0) break
+            baos.write(buffer, 0, n)
+            remaining -= n
+        }
+        if (baos.size() != length) { respond(client, 400, "Incomplete payload"); return }
+        val ok = runCatching { onPayload(baos.toString("UTF-8")) }.getOrDefault(false)
         respond(client, if (ok) 200 else 422, if (ok) "OK" else "Import failed")
     }
     private fun respond(client: Socket, status: Int, body: String) {

@@ -16,14 +16,20 @@ object EpgMatcher {
         'э' to "e", 'ю' to "yu", 'я' to "ya"
     )
 
+    private val REGEX_SQUARE_BRACKETS = Regex("""\[[^]]*]""")
+    private val REGEX_PARENTHESES = Regex("""\([^)]*\)""")
+    private val REGEX_LANG_PREFIX = Regex("""\b(ru|pl|de|ua|by|uz|kz|en|fr|it|es|tr|ro|bg|cz|sk|hu)\s*:""")
+    private val REGEX_QUALITY_TAGS = Regex("""\b(fhd|uhd|4k|8k|hd|sd|hevc|h[ .]?265|50fps|60fps|1080p|720p|576p|vip|premium|orig|50|60|\+1|\+2|\+3|\+4|\+5|\+6|\+7|\+8|\+9)\b""")
+    private val REGEX_NON_ALPHANUMERIC = Regex("""[^\p{L}\p{N}]+""")
+
     fun cleanName(raw: String): String {
         if (raw.isBlank()) return ""
         return raw.lowercase(Locale.ROOT)
-            .replace(Regex("""\[[^]]*]"""), " ")
-            .replace(Regex("""\([^)]*\)"""), " ")
-            .replace(Regex("""\b(ru|pl|de|ua|by|uz|kz|en|fr|it|es|tr|ro|bg|cz|sk|hu)\s*:"""), " ")
-            .replace(Regex("""\b(fhd|uhd|4k|8k|hd|sd|hevc|h[ .]?265|50fps|60fps|1080p|720p|576p|vip|premium|orig|50|60|\+1|\+2|\+3|\+4|\+5|\+6|\+7|\+8|\+9)\b"""), " ")
-            .replace(Regex("""[^\p{L}\p{N}]+"""), "")
+            .replace(REGEX_SQUARE_BRACKETS, " ")
+            .replace(REGEX_PARENTHESES, " ")
+            .replace(REGEX_LANG_PREFIX, " ")
+            .replace(REGEX_QUALITY_TAGS, " ")
+            .replace(REGEX_NON_ALPHANUMERIC, "")
             .trim()
     }
 

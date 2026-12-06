@@ -243,6 +243,13 @@ fun SettingsScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
     var showCustomUiDialog by remember { mutableStateOf(false) }
+    var showUserAgentDialog by remember { mutableStateOf(false) }
+    var showAddXtreamDialog by remember { mutableStateOf(false) }
+    var xtreamName by remember { mutableStateOf("") }
+    var xtreamServer by remember { mutableStateOf("") }
+    var xtreamUser by remember { mutableStateOf("") }
+    var xtreamPass by remember { mutableStateOf("") }
+    var xtreamOutput by remember { mutableStateOf("ts") }
     var customJsonText by remember { mutableStateOf(customThemeJson) }
 
     var editingPlaylist by remember { mutableStateOf<Playlist?>(null) }
@@ -523,7 +530,17 @@ fun SettingsScreen(
                                             ) {
                                                 Icon(Icons.Default.Add, contentDescription = null)
                                                 Spacer(Modifier.width(6.dp))
-                                                Text(tr("Добавить плейлист"))
+                                                Text(tr("Добавить M3U"))
+                                            }
+                                            Button(
+                                                onClick = { showAddXtreamDialog = true; xtreamName = ""; xtreamServer = ""; xtreamUser = ""; xtreamPass = ""; xtreamOutput = "ts" },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(20.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                                            ) {
+                                                Icon(Icons.Default.Dns, contentDescription = null)
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(tr("Добавить Xtream"))
                                             }
                                             OutlinedButton(
                                                 onClick = { playlists.firstOrNull { it.isSelected && it.enabled }?.let { viewModel.loadPlaylist(it.url) } },
@@ -608,6 +625,28 @@ fun SettingsScreen(
                                             ),
                                             selected = epgUpdateInterval,
                                             onSelect = { viewModel.updateSetting("epg_update_interval", it) },
+                                            shapeName = badgeShape,
+                                            rotationEnabled = iconRotationEnabled
+                                        )
+
+                                        val epgOffsetVal by viewModel.epgTimeOffsetHours.collectAsState()
+                                        ChoiceItem(
+                                            icon = Icons.Rounded.Schedule,
+                                            title = "Смещение времени EPG (Часы)",
+                                            subtitle = "Корректировка времени телепрограммы (+/- часы)",
+                                            options = listOf(
+                                                "-6" to "-6 ч",
+                                                "-3" to "-3 ч",
+                                                "-2" to "-2 ч",
+                                                "-1" to "-1 ч",
+                                                "0" to "0 ч (Авто)",
+                                                "1" to "+1 ч",
+                                                "2" to "+2 ч",
+                                                "3" to "+3 ч",
+                                                "6" to "+6 ч"
+                                            ),
+                                            selected = epgOffsetVal.toString(),
+                                            onSelect = { viewModel.updateSetting("epg_time_offset_hours", it.toIntOrNull() ?: 0) },
                                             shapeName = badgeShape,
                                             rotationEnabled = iconRotationEnabled
                                         )
@@ -1046,6 +1085,32 @@ fun SettingsScreen(
                                             rotationEnabled = iconRotationEnabled
                                         )
 
+                                        val enableChannelPreviewVal by viewModel.enableChannelPreview.collectAsState()
+                                        ToggleItem(
+                                            icon = Icons.Rounded.Tv,
+                                            title = "Предпросмотр канала при наведении фокуса",
+                                            subtitle = "Показывать мини-плеер и телепрограмму справа при наведении фокуса на канал",
+                                            checked = enableChannelPreviewVal,
+                                            onCheckedChange = { viewModel.updateSetting("enable_channel_preview", it) },
+                                            shapeName = badgeShape,
+                                            badgeColorName = badgeColor,
+                                            rotationEnabled = iconRotationEnabled
+                                        )
+
+                                        if (enableChannelPreviewVal) {
+                                            val enablePreviewAudioVal by viewModel.enablePreviewAudio.collectAsState()
+                                            ToggleItem(
+                                                icon = if (enablePreviewAudioVal) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                                                title = "Звук в предпросмотре",
+                                                subtitle = "Воспроизводить звук телепередачи при предпросмотре канала",
+                                                checked = enablePreviewAudioVal,
+                                                onCheckedChange = { viewModel.updateSetting("enable_preview_audio", it) },
+                                                shapeName = badgeShape,
+                                                badgeColorName = badgeColor,
+                                                rotationEnabled = iconRotationEnabled
+                                            )
+                                        }
+
                                         ChoiceItem(
                                             icon = Icons.Rounded.Timer,
                                             title = "Таймер сна",
@@ -1279,10 +1344,50 @@ fun SettingsScreen(
                                     SettingsSection(title = "Параметры работы в авто") {
                                         ToggleItem(
                                             icon = Icons.Rounded.Fullscreen,
-                                            title = "Полноэкранный режим (без Google Карт)",
-                                            subtitle = "Занимать 100% площади экрана авто, скрывая раздельную панель Coolwalk",
+                                            title = "Полноэкранный режим AA (Fermata 3.0)",
+                                            subtitle = "Скрывать системный сайдбар и рамки Android Auto для отображения 100% во весь экран",
                                             checked = carFullscreenMode,
                                             onCheckedChange = { viewModel.updateSetting("car_fullscreen_mode", it) },
+                                            shapeName = badgeShape,
+                                            badgeColorName = badgeColor,
+                                            rotationEnabled = iconRotationEnabled
+                                        )
+
+                                        val canDrawOverlays = remember { android.provider.Settings.canDrawOverlays(context) }
+                                        ActionItem(
+                                            icon = Icons.Rounded.Layers,
+                                            title = tr("Разрешение на оверлей поверх AA"),
+                                            subtitle = if (canDrawOverlays) tr("Разрешение предоставлено (Отображение поверх других окон)") else tr("Нажмите, чтобы разрешить отображение поверх всех окон Android Auto"),
+                                            onClick = {
+                                                if (!android.provider.Settings.canDrawOverlays(context)) {
+                                                    runCatching {
+                                                        val intent = android.content.Intent(
+                                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                            android.net.Uri.parse("package:" + context.packageName)
+                                                        )
+                                                        context.startActivity(intent)
+                                                    }
+                                                } else {
+                                                    Toast.makeText(context, tr("Разрешение на оверлей уже предоставлено"), Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            shapeName = badgeShape,
+                                            badgeColorName = badgeColor,
+                                            rotationEnabled = iconRotationEnabled
+                                        )
+
+                                        val isLsposedActive = remember { com.kraftplay.openiptv.lsposed.LSPosedStatus.isModuleActive() }
+                                        ActionItem(
+                                            icon = Icons.Rounded.Verified,
+                                            title = tr("Модуль LSPosed / Xposed (100% полный экран)"),
+                                            subtitle = if (isLsposedActive) tr("Модуль активен! Боковой сайдбар и рамки Android Auto скрыты.") else tr("Для удаления сайдбара AA включите модуль OpenIPTV в LSPosed / Xposed Manager для приложения Android Auto (gearhead)"),
+                                            onClick = {
+                                                if (isLsposedActive) {
+                                                    Toast.makeText(context, tr("Модуль LSPosed активен"), Toast.LENGTH_SHORT).show()
+                                                } else {
+                                                    Toast.makeText(context, tr("Откройте LSPosed Manager и включите OpenIPTV с галочкой Android Auto (gearhead)"), Toast.LENGTH_LONG).show()
+                                                }
+                                            },
                                             shapeName = badgeShape,
                                             badgeColorName = badgeColor,
                                             rotationEnabled = iconRotationEnabled
@@ -1667,8 +1772,9 @@ fun SettingsScreen(
                     enabled = target.enabled,
                     password = target.password ?: "",
                     autoUpdateInterval = target.autoUpdateInterval,
+                    userAgent = target.userAgent ?: "",
                     onDismiss = { editingPlaylist = null },
-                    onSave = { name, url, enabled, pass, interval ->
+                    onSave = { name, url, enabled, pass, interval, userAgent ->
                         val finalUrl = if (isKitTv && url.isBlank()) target.url else url
                         viewModel.updatePlaylist(
                             target.copy(
@@ -1676,7 +1782,8 @@ fun SettingsScreen(
                                 url = finalUrl,
                                 enabled = enabled,
                                 password = pass.ifBlank { null },
-                                autoUpdateInterval = interval
+                                autoUpdateInterval = interval,
+                                userAgent = userAgent.ifBlank { null }
                             )
                         )
                         editingPlaylist = null
@@ -1693,8 +1800,9 @@ fun SettingsScreen(
                     enabled = target.enabled,
                     password = target.password ?: "",
                     autoUpdateInterval = target.autoUpdateInterval,
+                    userAgent = "",
                     onDismiss = { editingEpgSource = null },
-                    onSave = { name, url, enabled, pass, interval ->
+                    onSave = { name, url, enabled, pass, interval, _ ->
                         viewModel.updateEpgSource(
                             target.copy(
                                 name = name,
@@ -1930,13 +2038,84 @@ fun SettingsScreen(
 
             if (showAddPlaylistDialog) {
                 AddDialog(
-                    title = tr("Добавить плейлист"),
+                    title = tr("Добавить плейлист M3U"),
                     name = tempName,
                     url = tempUrl,
                     onName = { tempName = it },
                     onUrl = { tempUrl = it },
                     onDismiss = { showAddPlaylistDialog = false },
                     onConfirm = { viewModel.addPlaylist(tempName, tempUrl); showAddPlaylistDialog = false }
+                )
+            }
+
+            if (showAddXtreamDialog) {
+                InPageDialog(
+                    onDismissRequest = { showAddXtreamDialog = false },
+                    title = { Text(tr("Добавить Xtream Codes плейлист"), fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = xtreamName,
+                                onValueChange = { xtreamName = it },
+                                label = { Text(tr("Имя")) },
+                                placeholder = { Text("My Xtream IPTV") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = xtreamServer,
+                                onValueChange = { xtreamServer = it },
+                                label = { Text(tr("Адрес сервера (Server URL)")) },
+                                placeholder = { Text("http://provider.tv:8080") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = xtreamUser,
+                                onValueChange = { xtreamUser = it },
+                                label = { Text(tr("Имя пользователя (Username)")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = xtreamPass,
+                                onValueChange = { xtreamPass = it },
+                                label = { Text(tr("Пароль (Password)")) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(tr("Формат потока:"), style = MaterialTheme.typography.bodyMedium)
+                                FilterChip(
+                                    selected = xtreamOutput == "ts",
+                                    onClick = { xtreamOutput = "ts" },
+                                    label = { Text("MPEG-TS (.ts)") }
+                                )
+                                FilterChip(
+                                    selected = xtreamOutput == "m3u8",
+                                    onClick = { xtreamOutput = "m3u8" },
+                                    label = { Text("HLS (.m3u8)") }
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (xtreamServer.isNotBlank()) {
+                                    viewModel.addXtreamPlaylist(xtreamName, xtreamServer, xtreamUser, xtreamPass, xtreamOutput)
+                                    showAddXtreamDialog = false
+                                }
+                            }
+                        ) {
+                            Text(tr("Добавить"))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showAddXtreamDialog = false }) {
+                            Text(tr("Отмена"))
+                        }
+                    }
                 )
             }
             if (showAddEpgDialog) {
@@ -1948,6 +2127,42 @@ fun SettingsScreen(
                     onUrl = { tempUrl = it },
                     onDismiss = { showAddEpgDialog = false },
                     onConfirm = { viewModel.addEpgSource(tempName, tempUrl); showAddEpgDialog = false }
+                )
+            }
+
+            if (showUserAgentDialog) {
+                var agentInput by remember { mutableStateOf(viewModel.customUserAgent.value) }
+                InPageDialog(
+                    onDismissRequest = { showUserAgentDialog = false },
+                    title = { Text(tr("Пользовательский User-Agent")) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                tr("User-Agent для сетевых запросов и плеера (например, VLC или TiviMate):"),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            OutlinedTextField(
+                                value = agentInput,
+                                onValueChange = { agentInput = it },
+                                placeholder = { Text("VLC/3.0.18 LibVLC/3.0.18") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            viewModel.updateSetting("custom_user_agent", agentInput.trim())
+                            showUserAgentDialog = false
+                        }) {
+                            Text(tr("Сохранить"))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showUserAgentDialog = false }) {
+                            Text(tr("Отмена"))
+                        }
+                    }
                 )
             }
 
@@ -2175,8 +2390,9 @@ fun ItemSettingsDialog(
     enabled: Boolean,
     password: String,
     autoUpdateInterval: String,
+    userAgent: String = "",
     onDismiss: () -> Unit,
-    onSave: (name: String, url: String, enabled: Boolean, password: String, interval: String) -> Unit
+    onSave: (name: String, url: String, enabled: Boolean, password: String, interval: String, userAgent: String) -> Unit
 ) {
     var editName by remember { mutableStateOf(name) }
     var editUrl by remember { mutableStateOf(url) }
@@ -2184,6 +2400,8 @@ fun ItemSettingsDialog(
     var isLocked by remember { mutableStateOf(password.isNotBlank()) }
     var editPassword by remember { mutableStateOf(password) }
     var editInterval by remember { mutableStateOf(autoUpdateInterval) }
+    var useDefaultUa by remember { mutableStateOf(userAgent.isBlank()) }
+    var editUserAgent by remember { mutableStateOf(userAgent) }
 
     val updateIntervals = listOf(
         "On launch" to "При запуске",
@@ -2198,7 +2416,7 @@ fun ItemSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.Bold) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = editName,
                     onValueChange = { editName = it },
@@ -2206,14 +2424,16 @@ fun ItemSettingsDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = editUrl,
-                    onValueChange = { editUrl = it },
-                    label = { Text(tr("URL адрес")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (url.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editUrl,
+                        onValueChange = { editUrl = it },
+                        label = { Text(tr("URL адрес")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -2242,6 +2462,28 @@ fun ItemSettingsDialog(
                 }
 
                 Spacer(Modifier.height(12.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("User-Agent по умолчанию"), modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Switch(checked = useDefaultUa, onCheckedChange = {
+                        useDefaultUa = it
+                        if (it) editUserAgent = ""
+                    })
+                }
+
+                if (!useDefaultUa) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedTextField(
+                        value = editUserAgent,
+                        onValueChange = { editUserAgent = it },
+                        label = { Text(tr("Пользовательский User-Agent")) },
+                        placeholder = { Text("VLC/3.0.18 LibVLC/3.0.18") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
                 Text(tr("Интервал автообновления"), fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(6.dp))
                 ButtonGroup(
@@ -2253,7 +2495,7 @@ fun ItemSettingsDialog(
         },
         confirmButton = {
             Button(onClick = {
-                onSave(editName, editUrl, editEnabled, if (isLocked) editPassword else "", editInterval)
+                onSave(editName, editUrl, editEnabled, if (isLocked) editPassword else "", editInterval, if (useDefaultUa) "" else editUserAgent.trim())
                 onDismiss()
             }) { Text(tr("Сохранить")) }
         },

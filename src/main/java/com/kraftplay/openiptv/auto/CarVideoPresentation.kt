@@ -53,9 +53,10 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 import android.graphics.Color as AndroidColor
 
-class CarVideoPresentation(
+class CarVideoPresentation @JvmOverloads constructor(
     outerContext: Context,
-    display: Display
+    display: Display,
+    val isFullscreen: Boolean = false
 ) : Presentation(outerContext, display),
     LifecycleOwner,
     ViewModelStoreOwner,
@@ -100,20 +101,41 @@ class CarVideoPresentation(
             )
             win.setBackgroundDrawable(ColorDrawable(AndroidColor.BLACK))
 
-            win.addFlags(
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-            )
+            if (isFullscreen) {
+                win.addFlags(
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                            WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                )
+                win.clearFlags(
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                )
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    win.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+                win.decorView.fitsSystemWindows = false
+                val insetsController = androidx.core.view.WindowInsetsControllerCompat(win, win.decorView)
+                insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                insetsController.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                win.addFlags(
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                )
+                win.clearFlags(
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                )
+                win.decorView.fitsSystemWindows = true
+            }
 
-            win.clearFlags(
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-            )
-
-            win.decorView.fitsSystemWindows = true
             win.decorView.keepScreenOn = true
 
             win.decorView.setViewTreeLifecycleOwner(this)

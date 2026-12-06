@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -159,6 +160,32 @@
             <meta-data
                 android:name="androidx.car.app.minCarApiLevel"
                 android:value="1" />
+        </service>
+
+        <!-- OpenIPTV Companion Service (Fermata 3.0 Companion Proxy) -->
+        <service
+            android:name=".auto.OpenIptvCompanionService"
+            android:exported="true"
+            android:label="OpenIPTV Companion"
+            android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.car.app.minCarApiLevel"
+                android:value="1" />
+        </service>
+
+        <!-- OpenIPTV Companion Overlay Service (Fermata 3.0 Fullscreen Overlay) -->
+        <service
+            android:name=".auto.OpenIptvCompanionOverlayService"
+            android:exported="true"
+            android:enabled="true"
+            android:foregroundServiceType="specialUse|mediaPlayback">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Android Auto Fullscreen Overlay" />
         </service>
 
         <!-- 3. OpenIPTV MirrorService (запуск OpenIptvMirrorActivity на экране авто) -->

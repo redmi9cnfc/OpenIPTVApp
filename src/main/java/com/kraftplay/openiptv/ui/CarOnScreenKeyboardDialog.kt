@@ -16,11 +16,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardCapslock
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -42,18 +44,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-enum class KeyboardLayoutMode { RU, EN, NUM }
+enum class KeyboardLayoutMode { RU, EN, NUM, SYM }
 
 @Composable
 fun CarOnScreenKeyboardDialog(
     initialText: String = "",
+    inputType: String = "text",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
     val context = LocalContext.current
     var inputText by remember { mutableStateOf(initialText) }
     var isCaps by remember { mutableStateOf(false) }
-    var layoutMode by remember { mutableStateOf(KeyboardLayoutMode.RU) }
+
+    val cleanInputType = remember(inputType) { inputType.lowercase() }
+    val isPasswordType = remember(cleanInputType) {
+        cleanInputType.contains("password") || cleanInputType.contains("pass")
+    }
+    var isPasswordVisible by remember { mutableStateOf(!isPasswordType) }
+
+    var layoutMode by remember(cleanInputType) {
+        mutableStateOf(
+            when {
+                cleanInputType.contains("number") || cleanInputType.contains("tel") || cleanInputType.contains("digit") || cleanInputType.contains("phone") -> KeyboardLayoutMode.NUM
+                cleanInputType.contains("email") || isPasswordType || cleanInputType.contains("url") -> KeyboardLayoutMode.EN
+                else -> KeyboardLayoutMode.RU
+            }
+        )
+    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -61,7 +79,7 @@ fun CarOnScreenKeyboardDialog(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             color = Color(0xF2181820),
             contentColor = Color.White
         ) {
@@ -71,7 +89,7 @@ fun CarOnScreenKeyboardDialog(
                     .padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Заголовок и текстовое поле
+                // Header & Input Display Field
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -80,19 +98,39 @@ fun CarOnScreenKeyboardDialog(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(46.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF2B2B36))
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val displayText = if (isPasswordType && !isPasswordVisible) {
+                            "•".repeat(inputText.length).ifEmpty { tr("Введите пароль...") }
+                        } else {
+                            inputText.ifEmpty { tr("Введите текст...") }
+                        }
+
                         Text(
-                            text = inputText.ifEmpty { tr("Введите текст...") },
+                            text = displayText,
                             color = if (inputText.isEmpty()) Color.Gray else Color.White,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
+
+                        if (isPasswordType) {
+                            IconButton(
+                                onClick = { isPasswordVisible = !isPasswordVisible },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = "Toggle Password Visibility",
+                                    tint = Color.Gray
+                                )
+                            }
+                        }
+
                         if (inputText.isNotEmpty()) {
                             IconButton(
                                 onClick = { inputText = "" },
@@ -113,7 +151,7 @@ fun CarOnScreenKeyboardDialog(
                             )
                         },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(46.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Color(0xFF00A2E8))
                     ) {
@@ -124,7 +162,7 @@ fun CarOnScreenKeyboardDialog(
 
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(46.dp)
                     ) {
                         Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
                     }
@@ -132,7 +170,7 @@ fun CarOnScreenKeyboardDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Кнопки клавиатуры
+                // Keyboard Layout Rows
                 val rows = when (layoutMode) {
                     KeyboardLayoutMode.RU -> listOf(
                         listOf("й", "ц", "у", "к", "е", "н", "г", "ш", "щ", "з", "х", "ъ"),
@@ -146,8 +184,13 @@ fun CarOnScreenKeyboardDialog(
                     )
                     KeyboardLayoutMode.NUM -> listOf(
                         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
-                        listOf("@", "#", "$", "%", "&", "*", "-", "+", "(", ")"),
-                        listOf("!", "\"", "'", ":", ";", "?", "/", ".", ",", "⌫")
+                        listOf("@", ".", "-", "_", "/", ":", ";", "(", ")", "%"),
+                        listOf("#+=", "+", "=", "*", "\"", "'", "?", ",", "⌫")
+                    )
+                    KeyboardLayoutMode.SYM -> listOf(
+                        listOf("~", "`", "|", "•", "√", "π", "÷", "×", "§", "Δ"),
+                        listOf("£", "€", "$", "¥", "^", "°", "=", "{", "}", "\\"),
+                        listOf("123", "%", "©", "®", "™", "[", "]", "<", ">", "⌫")
                     )
                 }
 
@@ -159,8 +202,8 @@ fun CarOnScreenKeyboardDialog(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         for (key in row) {
-                            val isSpecial = key in listOf("⇧", "⌫")
-                            val keyWeight = if (isSpecial) 1.4f else 1.0f
+                            val isSpecial = key in listOf("⇧", "⌫", "#+=", "123")
+                            val keyWeight = if (isSpecial) 1.3f else 1.0f
                             val keyText = if (isCaps && !isSpecial) key.uppercase() else key
 
                             Box(
@@ -174,6 +217,8 @@ fun CarOnScreenKeyboardDialog(
                                         when (key) {
                                             "⇧" -> isCaps = !isCaps
                                             "⌫" -> if (inputText.isNotEmpty()) inputText = inputText.dropLast(1)
+                                            "#+=" -> layoutMode = KeyboardLayoutMode.SYM
+                                            "123" -> layoutMode = KeyboardLayoutMode.NUM
                                             else -> {
                                                 inputText += keyText
                                                 if (isCaps) isCaps = false
@@ -195,7 +240,7 @@ fun CarOnScreenKeyboardDialog(
                                     )
                                     else -> Text(
                                         text = keyText,
-                                        fontSize = 17.sp,
+                                        fontSize = if (key.length > 2) 13.sp else 17.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
@@ -205,7 +250,7 @@ fun CarOnScreenKeyboardDialog(
                     }
                 }
 
-                // Нижний ряд клавиш (Смена раскладки, Пробел, Найти)
+                // Bottom Action Bar (Language, Symbols, Space, Confirm)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -213,41 +258,58 @@ fun CarOnScreenKeyboardDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Кнопка переключения языка / цифр
+                    // Language Switch Button (RU / EN)
                     Box(
                         modifier = Modifier
-                            .weight(1.2f)
+                            .weight(1.1f)
                             .height(44.dp)
-                            .padding(end = 4.dp)
+                            .padding(end = 3.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF3B3B4A))
                             .clickable {
-                                layoutMode = when (layoutMode) {
-                                    KeyboardLayoutMode.RU -> KeyboardLayoutMode.EN
-                                    KeyboardLayoutMode.EN -> KeyboardLayoutMode.NUM
-                                    KeyboardLayoutMode.NUM -> KeyboardLayoutMode.RU
+                                layoutMode = if (layoutMode == KeyboardLayoutMode.RU) KeyboardLayoutMode.EN else KeyboardLayoutMode.RU
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (layoutMode == KeyboardLayoutMode.RU) "RU" else "EN",
+                            fontWeight = FontWeight.Bold,
+                            color = if (layoutMode == KeyboardLayoutMode.RU || layoutMode == KeyboardLayoutMode.EN) Color(0xFFFF9800) else Color.White,
+                            fontSize = 15.sp
+                        )
+                    }
+
+                    // Number / Symbol Switch Button (123 / !@#)
+                    Box(
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(44.dp)
+                            .padding(horizontal = 3.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF3B3B4A))
+                            .clickable {
+                                layoutMode = if (layoutMode == KeyboardLayoutMode.NUM || layoutMode == KeyboardLayoutMode.SYM) {
+                                    KeyboardLayoutMode.RU
+                                } else {
+                                    KeyboardLayoutMode.NUM
                                 }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = when (layoutMode) {
-                                KeyboardLayoutMode.RU -> "RU / EN"
-                                KeyboardLayoutMode.EN -> "EN / 123"
-                                KeyboardLayoutMode.NUM -> "123 / RU"
-                            },
+                            text = if (layoutMode == KeyboardLayoutMode.NUM || layoutMode == KeyboardLayoutMode.SYM) "ABC" else "123 / !@#",
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = if (layoutMode == KeyboardLayoutMode.NUM || layoutMode == KeyboardLayoutMode.SYM) Color(0xFFFF9800) else Color.White,
                             fontSize = 14.sp
                         )
                     }
 
-                    // Клавиша Пробел
+                    // Space Key
                     Box(
                         modifier = Modifier
-                            .weight(2.5f)
+                            .weight(2.2f)
                             .height(44.dp)
-                            .padding(horizontal = 4.dp)
+                            .padding(horizontal = 3.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF2B2B36))
                             .clickable { inputText += " " },
@@ -256,7 +318,7 @@ fun CarOnScreenKeyboardDialog(
                         Text(tr("Пробел"), color = Color.Gray, fontSize = 14.sp)
                     }
 
-                    // Кнопка Найти / Поиск
+                    // Confirm / Done Button
                     Button(
                         onClick = {
                             onConfirm(inputText)
@@ -265,16 +327,16 @@ fun CarOnScreenKeyboardDialog(
                         modifier = Modifier
                             .weight(1.5f)
                             .height(44.dp)
-                            .padding(start = 4.dp),
+                            .padding(start = 3.dp),
                         shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = Color.White
                         )
                     ) {
-                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(tr("Найти"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(tr("Готово"), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                 }
             }

@@ -34,6 +34,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
             hookPackageManager(lpparam);
             hookPhenotypeFlags(lpparam);
             hookActivityWindowBounds(lpparam);
+            hookGearheadCoolwalkRail(lpparam);
         }
     }
 
@@ -280,35 +281,61 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                             @Override
                             protected void afterHookedMethod(MethodHookParam param) {
                                 Object activity = param.thisObject;
-                                if (activity != null && activity.getClass().getName().contains("FS")) {
-                                    try {
-                                        android.view.Window win = (android.view.Window) XposedHelpers.callMethod(activity, "getWindow");
-                                        if (win != null) {
-                                            win.setLayout(
-                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                                            );
-                                            win.addFlags(
-                                                    android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
-                                                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                                                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                                            );
-                                            int fullScreenFlags = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                                                    | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                                    | android.view.View.SYSTEM_UI_FLAG_LOW_PROFILE
-                                                    | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
-                                                    | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                                                    | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE
-                                                    | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-                                            win.getDecorView().setSystemUiVisibility(fullScreenFlags);
-                                        }
-                                    } catch (Throwable ignored) {}
+                                if (activity != null) {
+                                    String name = activity.getClass().getName();
+                                    if (name.contains("OpenIptv") || name.contains("Companion") || name.contains("Car") || name.contains("FS") || name.contains("Mirror")) {
+                                        try {
+                                            android.view.Window win = (android.view.Window) XposedHelpers.callMethod(activity, "getWindow");
+                                            if (win != null) {
+                                                win.setLayout(
+                                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                                );
+                                                win.addFlags(
+                                                        android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+                                                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                                                );
+                                                int fullScreenFlags = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                                        | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                                        | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                                        | android.view.View.SYSTEM_UI_FLAG_LOW_PROFILE
+                                                        | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                                        | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                                        | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE
+                                                        | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+                                                win.getDecorView().setSystemUiVisibility(fullScreenFlags);
+                                            }
+                                        } catch (Throwable ignored) {}
+                                    }
                                 }
                             }
                         }
                 );
             }
         } catch (Throwable ignored) {}
+    }
+
+    /** 7. Скрытие сайдбара и док-панели Coolwalk для 100% разворачивания картинки */
+    private void hookGearheadCoolwalkRail(XC_LoadPackage.LoadPackageParam lpparam) {
+        String[] railControllers = new String[]{
+                "com.google.android.apps.auto.components.systemui.sidebar.SidebarController",
+                "com.google.android.apps.auto.components.systemui.rail.RailController",
+                "com.google.android.apps.auto.components.systemui.facets.FacetBarController",
+                "com.google.android.apps.auto.carapphost.apphost.AppHostInsets",
+                "com.google.android.apps.auto.components.systemui.view.SystemUiInsets"
+        };
+
+        for (String className : railControllers) {
+            try {
+                Class<?> clazz = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
+                if (clazz == null) continue;
+
+                XposedHelpers.findAndHookMethod(clazz, "isRailVisible", XC_MethodReplacement.returnConstant(false));
+                XposedHelpers.findAndHookMethod(clazz, "getRailWidth", XC_MethodReplacement.returnConstant(0));
+                XposedHelpers.findAndHookMethod(clazz, "getRailHeight", XC_MethodReplacement.returnConstant(0));
+                XposedHelpers.findAndHookMethod(clazz, "getInsets", XC_MethodReplacement.returnConstant(new android.graphics.Rect(0, 0, 0, 0)));
+            } catch (Throwable ignored) {}
+        }
     }
 }

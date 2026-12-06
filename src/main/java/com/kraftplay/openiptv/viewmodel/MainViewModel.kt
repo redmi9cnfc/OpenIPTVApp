@@ -268,6 +268,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val showChannelNumbers = MutableStateFlow(prefs.getBoolean("show_channel_numbers", true))
     val volumeGestureEnabled = MutableStateFlow(prefs.getBoolean("volume_gesture_enabled", true))
     val epgUpdateInterval = MutableStateFlow(prefs.getString("epg_update_interval", "On launch") ?: "On launch")
+    val epgTimeOffsetHours = MutableStateFlow(prefs.getInt("epg_time_offset_hours", 0))
+    val useDefaultUserAgent = MutableStateFlow(prefs.getBoolean("use_default_user_agent", true))
+    val customUserAgent = MutableStateFlow(prefs.getString("custom_user_agent", "") ?: "")
+    val enableChannelPreview = MutableStateFlow(prefs.getBoolean("enable_channel_preview", false))
+    val enablePreviewAudio = MutableStateFlow(prefs.getBoolean("enable_preview_audio", false))
     
     val playbackSpeed = MutableStateFlow(1.0f)
     val audioVolumeBoost = MutableStateFlow(1.0f)
@@ -311,8 +316,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         counts
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private val debouncedSearchQuery: Flow<String> = _searchQuery.debounce(200L).onStart { emit(_searchQuery.value) }
+
     val filteredChannels: StateFlow<List<IptvChannel>> = combine(
-        allChannels, _selectedCategory, _searchQuery, _recentChannels, selectedFolder, categoryDisplayMode, _hiddenChannels, customChannelOrder
+        allChannels, _selectedCategory, debouncedSearchQuery, _recentChannels, selectedFolder, categoryDisplayMode, _hiddenChannels, customChannelOrder
     ) { array ->
         @Suppress("UNCHECKED_CAST")
         val channels = array[0] as List<IptvChannel>
@@ -1315,6 +1323,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             is Boolean -> {
                 editor.putBoolean(key, value)
                 when(key) {
+                    "enable_channel_preview" -> enableChannelPreview.value = value
+                    "enable_preview_audio" -> enablePreviewAudio.value = value
+                    "use_default_user_agent" -> useDefaultUserAgent.value = value
                     "show_clock" -> showClock.value = value
                     "hide_playlist_url" -> hidePlaylistUrl.value = value
                     "auto_start_last" -> autoStartLast.value = value
@@ -1354,12 +1365,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 when(key) {
                     "auto_hide_timeout" -> autoHideTimeout.value = value
                     "card_corner_radius" -> cardCornerRadius.value = value
+                    "epg_time_offset_hours" -> {
+                        epgTimeOffsetHours.value = value
+                        viewModelScope.launch { updateCurrentPrograms() }
+                    }
                 }
             }
             is String -> {
                 editor.putString(key, value)
                 when(key) {
                     "language" -> language.value = value
+                    "custom_user_agent" -> customUserAgent.value = value
                     "list_size" -> listSize.value = value
                     "theme_mode" -> themeMode.value = value
                     "accent_color" -> accentColor.value = value
@@ -1413,6 +1429,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _playlists.value = newPlaylists + newPlaylist
         savePlaylistsToPrefs()
         loadPlaylist(url)
+    }
+
+    fun addXtreamPlaylist(
+        name: String,
+        server: String,
+        username: String,
+        pass: String,
+        output: String = "ts"
+    ) {
+        _selectedCategory.value = "All"
+        selectedFolder.value = null
+        _searchQuery.value = ""
+        val safeName = name.ifBlank { "Xtream (${server.take(20)})" }
+        val m3uUrl = com.kraftplay.openiptv.model.buildXtreamM3uUrl(server, username, pass, output)
+        val newPlaylist = Playlist(
+            id = UUID.randomUUID().toString(),
+            name = safeName,
+            url = m3uUrl,
+            isSelected = true,
+            playlistType = "XTREAM",
+            xtreamServer = server,
+            xtreamUsername = username,
+            xtreamPassword = pass,
+            xtreamOutput = output
+        )
+        val newPlaylists = _playlists.value.map { it.copy(isSelected = false) }
+        _playlists.value = newPlaylists + newPlaylist
+        savePlaylistsToPrefs()
+        loadPlaylist(m3uUrl)
     }
 
     fun deletePlaylist(id: String) {

@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +31,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -132,6 +136,16 @@ fun MainScreen(
     val ambientCanvas by viewModel.ambientCanvas.collectAsState()
     val epgProgressStyle by viewModel.epgProgressStyle.collectAsState()
     val iconRotationEnabled by viewModel.iconRotationEnabled.collectAsState()
+    val enableChannelPreview by viewModel.enableChannelPreview.collectAsState()
+    val enablePreviewAudio by viewModel.enablePreviewAudio.collectAsState()
+    val bufferingLevel by viewModel.bufferingLevel.collectAsState()
+    var focusedPreviewChannel by remember { mutableStateOf<IptvChannel?>(null) }
+
+    LaunchedEffect(enableChannelPreview, channels) {
+        if (enableChannelPreview && focusedPreviewChannel == null && channels.isNotEmpty()) {
+            focusedPreviewChannel = channels.firstOrNull()
+        }
+    }
 
     var currentTime by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
     var isSearchExpanded by remember { mutableStateOf(false) }
@@ -528,26 +542,64 @@ fun MainScreen(
                                 }
                             }
 
-                            ChannelGridContent(
-                                channels = channels,
-                                currentPrograms = currentPrograms,
-                                nextPrograms = nextPrograms,
-                                channelViewingTimes = channelViewingTimes,
-                                fontSize = fontSize,
-                                listSize = listSize,
-                                uiStyle = uiStyle,
-                                epgProgressStyle = epgProgressStyle,
-                                showChannelNumbers = showChannelNumbers,
-                                cardCornerRadius = cardCornerRadius,
-                                springScale = springScale,
-                                expressiveGlow = expressiveGlow,
-                                motionBlur = motionBlur,
-                                isLoading = isLoading,
-                                onChannelClick = onChannelClick,
-                                onChannelLongClick = { showChannelMenu = it },
-                                onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
-                                onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
-                            )
+                            if (enableChannelPreview && focusedPreviewChannel != null) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                        ChannelGridContent(
+                                            channels = channels,
+                                            currentPrograms = currentPrograms,
+                                            nextPrograms = nextPrograms,
+                                            channelViewingTimes = channelViewingTimes,
+                                            fontSize = fontSize,
+                                            listSize = listSize,
+                                            uiStyle = uiStyle,
+                                            epgProgressStyle = epgProgressStyle,
+                                            showChannelNumbers = showChannelNumbers,
+                                            cardCornerRadius = cardCornerRadius,
+                                            springScale = springScale,
+                                            expressiveGlow = expressiveGlow,
+                                            motionBlur = motionBlur,
+                                            isLoading = isLoading,
+                                            onChannelFocused = { focusedPreviewChannel = it },
+                                            onChannelClick = onChannelClick,
+                                            onChannelLongClick = { showChannelMenu = it },
+                                            onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                            onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                        )
+                                    }
+                                    ChannelPreviewSidePanel(
+                                        channel = focusedPreviewChannel!!,
+                                        currentProgram = currentPrograms[focusedPreviewChannel!!.url],
+                                        nextProgram = nextPrograms[focusedPreviewChannel!!.url],
+                                        bufferingLevel = bufferingLevel,
+                                        isAudioEnabled = enablePreviewAudio,
+                                        onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                        modifier = Modifier.width(310.dp)
+                                    )
+                                }
+                            } else {
+                                ChannelGridContent(
+                                    channels = channels,
+                                    currentPrograms = currentPrograms,
+                                    nextPrograms = nextPrograms,
+                                    channelViewingTimes = channelViewingTimes,
+                                    fontSize = fontSize,
+                                    listSize = listSize,
+                                    uiStyle = uiStyle,
+                                    epgProgressStyle = epgProgressStyle,
+                                    showChannelNumbers = showChannelNumbers,
+                                    cardCornerRadius = cardCornerRadius,
+                                    springScale = springScale,
+                                    expressiveGlow = expressiveGlow,
+                                    motionBlur = motionBlur,
+                                    isLoading = isLoading,
+                                    onChannelFocused = { focusedPreviewChannel = it },
+                                    onChannelClick = onChannelClick,
+                                    onChannelLongClick = { showChannelMenu = it },
+                                    onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                    onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                )
+                            }
                         }
                         "Tabs" -> {
                             val activeIndex = visibleCategories.indexOf(selectedCategory).coerceAtLeast(0)
@@ -573,26 +625,64 @@ fun MainScreen(
                                 }
                             }
 
-                            ChannelGridContent(
-                                channels = channels,
-                                currentPrograms = currentPrograms,
-                                nextPrograms = nextPrograms,
-                                channelViewingTimes = channelViewingTimes,
-                                fontSize = fontSize,
-                                listSize = listSize,
-                                uiStyle = uiStyle,
-                                epgProgressStyle = epgProgressStyle,
-                                showChannelNumbers = showChannelNumbers,
-                                cardCornerRadius = cardCornerRadius,
-                                springScale = springScale,
-                                expressiveGlow = expressiveGlow,
-                                motionBlur = motionBlur,
-                                isLoading = isLoading,
-                                onChannelClick = onChannelClick,
-                                onChannelLongClick = { showChannelMenu = it },
-                                onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
-                                onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
-                            )
+                            if (enableChannelPreview && focusedPreviewChannel != null) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                        ChannelGridContent(
+                                            channels = channels,
+                                            currentPrograms = currentPrograms,
+                                            nextPrograms = nextPrograms,
+                                            channelViewingTimes = channelViewingTimes,
+                                            fontSize = fontSize,
+                                            listSize = listSize,
+                                            uiStyle = uiStyle,
+                                            epgProgressStyle = epgProgressStyle,
+                                            showChannelNumbers = showChannelNumbers,
+                                            cardCornerRadius = cardCornerRadius,
+                                            springScale = springScale,
+                                            expressiveGlow = expressiveGlow,
+                                            motionBlur = motionBlur,
+                                            isLoading = isLoading,
+                                            onChannelFocused = { focusedPreviewChannel = it },
+                                            onChannelClick = onChannelClick,
+                                            onChannelLongClick = { showChannelMenu = it },
+                                            onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                            onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                        )
+                                    }
+                                    ChannelPreviewSidePanel(
+                                        channel = focusedPreviewChannel!!,
+                                        currentProgram = currentPrograms[focusedPreviewChannel!!.url],
+                                        nextProgram = nextPrograms[focusedPreviewChannel!!.url],
+                                        bufferingLevel = bufferingLevel,
+                                        isAudioEnabled = enablePreviewAudio,
+                                        onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                        modifier = Modifier.width(310.dp)
+                                    )
+                                }
+                            } else {
+                                ChannelGridContent(
+                                    channels = channels,
+                                    currentPrograms = currentPrograms,
+                                    nextPrograms = nextPrograms,
+                                    channelViewingTimes = channelViewingTimes,
+                                    fontSize = fontSize,
+                                    listSize = listSize,
+                                    uiStyle = uiStyle,
+                                    epgProgressStyle = epgProgressStyle,
+                                    showChannelNumbers = showChannelNumbers,
+                                    cardCornerRadius = cardCornerRadius,
+                                    springScale = springScale,
+                                    expressiveGlow = expressiveGlow,
+                                    motionBlur = motionBlur,
+                                    isLoading = isLoading,
+                                    onChannelFocused = { focusedPreviewChannel = it },
+                                    onChannelClick = onChannelClick,
+                                    onChannelLongClick = { showChannelMenu = it },
+                                    onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                    onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                )
+                            }
                         }
                         "Dropdown" -> {
                             var isCategoryDropdownExpanded by remember { mutableStateOf(false) }
@@ -634,26 +724,64 @@ fun MainScreen(
                                 }
                             }
 
-                            ChannelGridContent(
-                                channels = channels,
-                                currentPrograms = currentPrograms,
-                                nextPrograms = nextPrograms,
-                                channelViewingTimes = channelViewingTimes,
-                                fontSize = fontSize,
-                                listSize = listSize,
-                                uiStyle = uiStyle,
-                                epgProgressStyle = epgProgressStyle,
-                                showChannelNumbers = showChannelNumbers,
-                                cardCornerRadius = cardCornerRadius,
-                                springScale = springScale,
-                                expressiveGlow = expressiveGlow,
-                                motionBlur = motionBlur,
-                                isLoading = isLoading,
-                                onChannelClick = onChannelClick,
-                                onChannelLongClick = { showChannelMenu = it },
-                                onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
-                                onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
-                            )
+                            if (enableChannelPreview && focusedPreviewChannel != null) {
+                                Row(modifier = Modifier.fillMaxSize()) {
+                                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                        ChannelGridContent(
+                                            channels = channels,
+                                            currentPrograms = currentPrograms,
+                                            nextPrograms = nextPrograms,
+                                            channelViewingTimes = channelViewingTimes,
+                                            fontSize = fontSize,
+                                            listSize = listSize,
+                                            uiStyle = uiStyle,
+                                            epgProgressStyle = epgProgressStyle,
+                                            showChannelNumbers = showChannelNumbers,
+                                            cardCornerRadius = cardCornerRadius,
+                                            springScale = springScale,
+                                            expressiveGlow = expressiveGlow,
+                                            motionBlur = motionBlur,
+                                            isLoading = isLoading,
+                                            onChannelFocused = { focusedPreviewChannel = it },
+                                            onChannelClick = onChannelClick,
+                                            onChannelLongClick = { showChannelMenu = it },
+                                            onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                            onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                        )
+                                    }
+                                    ChannelPreviewSidePanel(
+                                        channel = focusedPreviewChannel!!,
+                                        currentProgram = currentPrograms[focusedPreviewChannel!!.url],
+                                        nextProgram = nextPrograms[focusedPreviewChannel!!.url],
+                                        bufferingLevel = bufferingLevel,
+                                        isAudioEnabled = enablePreviewAudio,
+                                        onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                        modifier = Modifier.width(310.dp)
+                                    )
+                                }
+                            } else {
+                                ChannelGridContent(
+                                    channels = channels,
+                                    currentPrograms = currentPrograms,
+                                    nextPrograms = nextPrograms,
+                                    channelViewingTimes = channelViewingTimes,
+                                    fontSize = fontSize,
+                                    listSize = listSize,
+                                    uiStyle = uiStyle,
+                                    epgProgressStyle = epgProgressStyle,
+                                    showChannelNumbers = showChannelNumbers,
+                                    cardCornerRadius = cardCornerRadius,
+                                    springScale = springScale,
+                                    expressiveGlow = expressiveGlow,
+                                    motionBlur = motionBlur,
+                                    isLoading = isLoading,
+                                    onChannelFocused = { focusedPreviewChannel = it },
+                                    onChannelClick = onChannelClick,
+                                    onChannelLongClick = { showChannelMenu = it },
+                                    onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                    onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                )
+                            }
                         }
                         "Sidebar" -> {
                             Row(modifier = Modifier.fillMaxSize()) {
@@ -695,26 +823,64 @@ fun MainScreen(
                                     }
                                 }
                                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                    ChannelGridContent(
-                                        channels = channels,
-                                        currentPrograms = currentPrograms,
-                                        nextPrograms = nextPrograms,
-                                        channelViewingTimes = channelViewingTimes,
-                                        fontSize = fontSize,
-                                        listSize = listSize,
-                                        uiStyle = uiStyle,
-                                        epgProgressStyle = epgProgressStyle,
-                                        showChannelNumbers = showChannelNumbers,
-                                        cardCornerRadius = cardCornerRadius,
-                                        springScale = springScale,
-                                        expressiveGlow = expressiveGlow,
-                                        motionBlur = motionBlur,
-                                        isLoading = isLoading,
-                                        onChannelClick = onChannelClick,
-                                        onChannelLongClick = { showChannelMenu = it },
-                                        onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
-                                        onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
-                                    )
+                                    if (enableChannelPreview && focusedPreviewChannel != null) {
+                                        Row(modifier = Modifier.fillMaxSize()) {
+                                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                                ChannelGridContent(
+                                                    channels = channels,
+                                                    currentPrograms = currentPrograms,
+                                                    nextPrograms = nextPrograms,
+                                                    channelViewingTimes = channelViewingTimes,
+                                                    fontSize = fontSize,
+                                                    listSize = listSize,
+                                                    uiStyle = uiStyle,
+                                                    epgProgressStyle = epgProgressStyle,
+                                                    showChannelNumbers = showChannelNumbers,
+                                                    cardCornerRadius = cardCornerRadius,
+                                                    springScale = springScale,
+                                                    expressiveGlow = expressiveGlow,
+                                                    motionBlur = motionBlur,
+                                                    isLoading = isLoading,
+                                                    onChannelFocused = { focusedPreviewChannel = it },
+                                                    onChannelClick = onChannelClick,
+                                                    onChannelLongClick = { showChannelMenu = it },
+                                                    onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                                    onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                                )
+                                            }
+                                            ChannelPreviewSidePanel(
+                                                channel = focusedPreviewChannel!!,
+                                                currentProgram = currentPrograms[focusedPreviewChannel!!.url],
+                                                nextProgram = nextPrograms[focusedPreviewChannel!!.url],
+                                                bufferingLevel = bufferingLevel,
+                                                isAudioEnabled = enablePreviewAudio,
+                                                onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                                modifier = Modifier.width(310.dp)
+                                            )
+                                        }
+                                    } else {
+                                        ChannelGridContent(
+                                            channels = channels,
+                                            currentPrograms = currentPrograms,
+                                            nextPrograms = nextPrograms,
+                                            channelViewingTimes = channelViewingTimes,
+                                            fontSize = fontSize,
+                                            listSize = listSize,
+                                            uiStyle = uiStyle,
+                                            epgProgressStyle = epgProgressStyle,
+                                            showChannelNumbers = showChannelNumbers,
+                                            cardCornerRadius = cardCornerRadius,
+                                            springScale = springScale,
+                                            expressiveGlow = expressiveGlow,
+                                            motionBlur = motionBlur,
+                                            isLoading = isLoading,
+                                            onChannelFocused = { focusedPreviewChannel = it },
+                                            onChannelClick = onChannelClick,
+                                            onChannelLongClick = { showChannelMenu = it },
+                                            onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                            onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -800,26 +966,64 @@ fun MainScreen(
                                     )
                                 }
 
-                                ChannelGridContent(
-                                    channels = channels,
-                                    currentPrograms = currentPrograms,
-                                    nextPrograms = nextPrograms,
-                                    channelViewingTimes = channelViewingTimes,
-                                    fontSize = fontSize,
-                                    listSize = listSize,
-                                    uiStyle = uiStyle,
-                                    epgProgressStyle = epgProgressStyle,
-                                    showChannelNumbers = showChannelNumbers,
-                                    cardCornerRadius = cardCornerRadius,
-                                    springScale = springScale,
-                                    expressiveGlow = expressiveGlow,
-                                    motionBlur = motionBlur,
-                                    isLoading = isLoading,
-                                    onChannelClick = onChannelClick,
-                                    onChannelLongClick = { showChannelMenu = it },
-                                    onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
-                                    onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
-                                )
+                                if (enableChannelPreview && focusedPreviewChannel != null) {
+                                    Row(modifier = Modifier.fillMaxSize()) {
+                                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                            ChannelGridContent(
+                                                channels = channels,
+                                                currentPrograms = currentPrograms,
+                                                nextPrograms = nextPrograms,
+                                                channelViewingTimes = channelViewingTimes,
+                                                fontSize = fontSize,
+                                                listSize = listSize,
+                                                uiStyle = uiStyle,
+                                                epgProgressStyle = epgProgressStyle,
+                                                showChannelNumbers = showChannelNumbers,
+                                                cardCornerRadius = cardCornerRadius,
+                                                springScale = springScale,
+                                                expressiveGlow = expressiveGlow,
+                                                motionBlur = motionBlur,
+                                                isLoading = isLoading,
+                                                onChannelFocused = { focusedPreviewChannel = it },
+                                                onChannelClick = onChannelClick,
+                                                onChannelLongClick = { showChannelMenu = it },
+                                                onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                                onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                            )
+                                        }
+                                        ChannelPreviewSidePanel(
+                                            channel = focusedPreviewChannel!!,
+                                            currentProgram = currentPrograms[focusedPreviewChannel!!.url],
+                                            nextProgram = nextPrograms[focusedPreviewChannel!!.url],
+                                            bufferingLevel = bufferingLevel,
+                                            isAudioEnabled = enablePreviewAudio,
+                                            onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                            modifier = Modifier.width(310.dp)
+                                        )
+                                    }
+                                } else {
+                                    ChannelGridContent(
+                                        channels = channels,
+                                        currentPrograms = currentPrograms,
+                                        nextPrograms = nextPrograms,
+                                        channelViewingTimes = channelViewingTimes,
+                                        fontSize = fontSize,
+                                        listSize = listSize,
+                                        uiStyle = uiStyle,
+                                        epgProgressStyle = epgProgressStyle,
+                                        showChannelNumbers = showChannelNumbers,
+                                        cardCornerRadius = cardCornerRadius,
+                                        springScale = springScale,
+                                        expressiveGlow = expressiveGlow,
+                                        motionBlur = motionBlur,
+                                        isLoading = isLoading,
+                                        onChannelFocused = { focusedPreviewChannel = it },
+                                        onChannelClick = onChannelClick,
+                                        onChannelLongClick = { showChannelMenu = it },
+                                        onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
+                                        onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1809,6 +2013,7 @@ fun MainScreen(
         cornerRadius: Int = 22,
         scaleIntensity: Float = 1.08f,
         glowEnabled: Boolean = true,
+        onFocus: (() -> Unit)? = null,
         onClick: () -> Unit,
         onLongClick: () -> Unit
     ) {
@@ -1846,7 +2051,10 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (isListLayout) Modifier.height(height) else Modifier.height(height))
-                .onFocusChanged { isFocused = it.isFocused }
+                .onFocusChanged {
+                    isFocused = it.isFocused
+                    if (it.isFocused) onFocus?.invoke()
+                }
                 .scale(if (isFocused) scaleIntensity else 1f)
                 .border(
                     width = if (isFocused && glowEnabled) 3.dp else (if (uiStyle == "LiquidGlass") 1.dp else 0.dp),
@@ -1890,7 +2098,10 @@ fun MainScreen(
                     }
                 }
                 .combinedClickable(
-                    onClick = { if (!isLongPressHandled) onClick() },
+                    onClick = {
+                        onFocus?.invoke()
+                        if (!isLongPressHandled) onClick()
+                    },
                     onLongClick = onLongClick
                 )
         ) {
@@ -2063,6 +2274,7 @@ private fun ChannelGridContent(
     expressiveGlow: Boolean,
     motionBlur: Boolean = false,
     isLoading: Boolean,
+    onChannelFocused: ((IptvChannel) -> Unit)? = null,
     onChannelClick: (IptvChannel) -> Unit,
     onChannelLongClick: (IptvChannel) -> Unit,
     onPasswordPrompt: (IptvChannel) -> Unit,
@@ -2104,6 +2316,7 @@ private fun ChannelGridContent(
                     cornerRadius = cardCornerRadius,
                     scaleIntensity = springScale,
                     glowEnabled = expressiveGlow,
+                    onFocus = { onChannelFocused?.invoke(channel) },
                     onClick = { 
                         if (channel.isLocked) {
                             onPasswordPrompt(channel)
@@ -2157,3 +2370,228 @@ internal fun ContinueWatchingRow(
             }
         }
     }
+
+@Composable
+fun ChannelPreviewSidePanel(
+    channel: IptvChannel,
+    currentProgram: EpgProgram?,
+    nextProgram: EpgProgram?,
+    bufferingLevel: String = "Standard",
+    isAudioEnabled: Boolean = false,
+    onToggleAudio: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var debouncedChannel by remember { mutableStateOf<IptvChannel?>(null) }
+
+    LaunchedEffect(channel.url) {
+        kotlinx.coroutines.delay(300)
+        debouncedChannel = channel
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!channel.logoUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = channel.logoUrl,
+                        contentDescription = channel.name,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Tv,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = channel.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!channel.category.isNullOrBlank()) {
+                        Text(
+                            text = channel.category,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(175.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                val currentDebounced = debouncedChannel
+                if (currentDebounced != null) {
+                    val previewPlayer = remember(currentDebounced.url) {
+                        com.kraftplay.openiptv.service.SharedPlayerManager.getOrCreatePlayer(context, bufferingLevel)
+                    }
+                    LaunchedEffect(previewPlayer, isAudioEnabled) {
+                        previewPlayer.volume = if (isAudioEnabled) 1f else 0f
+                    }
+                    DisposableEffect(currentDebounced.url) {
+                        com.kraftplay.openiptv.service.SharedPlayerManager.playStream(
+                            context,
+                            currentDebounced.url,
+                            currentDebounced,
+                            emptyList(),
+                            bufferingLevel
+                        )
+                        onDispose {}
+                    }
+                    AndroidView(
+                        factory = { ctx ->
+                            androidx.media3.ui.PlayerView(ctx).apply {
+                                player = previewPlayer
+                                useController = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (currentProgram != null) {
+                    Text(
+                        text = tr("В эфире:"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = currentProgram.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    val now = System.currentTimeMillis()
+                    val total = (currentProgram.endTime - currentProgram.startTime).coerceAtLeast(1)
+                    val elapsed = (now - currentProgram.startTime).coerceIn(0, total)
+                    val progress = elapsed.toFloat() / total
+
+                    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            timeFmt.format(Date(currentProgram.startTime)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            timeFmt.format(Date(currentProgram.endTime)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                    )
+
+                    if (!currentProgram.description.isNullOrBlank()) {
+                        Text(
+                            text = currentProgram.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Text(
+                        text = tr("Нет данных телепрограммы"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (nextProgram != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${tr("Следующая:")} ${nextProgram.title}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
+            OutlinedButton(
+                onClick = onToggleAudio,
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(
+                    imageVector = if (isAudioEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isAudioEnabled) tr("Звук в предпросмотре: Вкл") else tr("Звук в предпросмотре: Выкл"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}

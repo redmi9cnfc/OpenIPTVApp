@@ -1,10 +1,16 @@
 package com.kraftplay.openiptv.ui
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -34,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,13 +62,16 @@ fun RuTubeScreen(onBack: () -> Unit) {
     var webView: WebView? by remember { mutableStateOf(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
+
     var showKeyboardDialog by remember { mutableStateOf(false) }
+    var keyboardInitialText by remember { mutableStateOf("") }
+    var keyboardInputType by remember { mutableStateOf("text") }
 
     var customView: View? by remember { mutableStateOf(null) }
     var customViewCallback: WebChromeClient.CustomViewCallback? by remember { mutableStateOf(null) }
 
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+    DisposableEffect(Unit) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
         val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(
                 android.media.AudioAttributes.Builder()
@@ -91,7 +102,6 @@ fun RuTubeScreen(onBack: () -> Unit) {
             .background(Color.Black)
     ) {
         if (customView != null) {
-            // Полноэкранный видеоплеер RuTube
             AndroidView(
                 factory = { customView!! },
                 modifier = Modifier.fillMaxSize()
@@ -100,11 +110,10 @@ fun RuTubeScreen(onBack: () -> Unit) {
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Панель управления RuTube
                 Surface(
                     color = Color(0xFF181818),
                     contentColor = Color.White,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding()
                 ) {
                     Row(
                         modifier = Modifier
@@ -142,6 +151,8 @@ fun RuTubeScreen(onBack: () -> Unit) {
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = {
+                                keyboardInitialText = ""
+                                keyboardInputType = "text"
                                 showKeyboardDialog = true
                             }) {
                                 Icon(
@@ -205,7 +216,6 @@ fun RuTubeScreen(onBack: () -> Unit) {
                     }
                 }
 
-                // Встроенный WebView плеера RuTube
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -215,20 +225,33 @@ fun RuTubeScreen(onBack: () -> Unit) {
                             )
                             isFocusable = true
                             isFocusableInTouchMode = true
+
+                            val cookieManager = CookieManager.getInstance()
+                            cookieManager.setAcceptCookie(true)
+                            cookieManager.setAcceptThirdPartyCookies(this, true)
+
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.javaScriptCanOpenWindowsAutomatically = true
+                            settings.setSupportMultipleWindows(true)
                             settings.mediaPlaybackRequiresUserGesture = false
                             settings.useWideViewPort = true
                             settings.loadWithOverviewMode = true
-                            settings.userAgentString =
-                                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+                            val defaultUa = settings.userAgentString.orEmpty()
+                            settings.userAgentString = defaultUa
+                                .replace("; wv", "")
+                                .replace("Version/4.0 ", "")
 
                             addJavascriptInterface(
                                 object {
-                                    @android.webkit.JavascriptInterface
-                                    fun onInputFocused(initialValue: String) {
+                                    @JavascriptInterface
+                                    fun onInputFocused(initialValue: String?, type: String?) {
                                         post {
+                                            val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                            imm?.hideSoftInputFromWindow(windowToken, 0)
+                                            keyboardInitialText = initialValue.orEmpty()
+                                            keyboardInputType = type?.takeIf { it.isNotBlank() } ?: "text"
                                             showKeyboardDialog = true
                                         }
                                     }
@@ -241,29 +264,70 @@ fun RuTubeScreen(onBack: () -> Unit) {
                                     v.requestFocus()
                                     postDelayed({
                                         loadUrl("javascript:(function() {" +
-                                                "var e = document.activeElement;" +
-                                                "if (e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.isContentEditable || e.getAttribute('contenteditable') === 'true')) {" +
-                                                "  var val = e.value || e.innerText || '';" +
-                                                "  window.CarBridge.onInputFocused(val);" +
-                                                "}" +
+                                                "  var el = document.activeElement;" +
+                                                "  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('contenteditable') === 'true')) {" +
+                                                "    var val = el.value || el.innerText || '';" +
+                                                "    var type = (el.getAttribute('type') || 'text').toLowerCase();" +
+                                                "    if (window.CarBridge) window.CarBridge.onInputFocused(val, type);" +
+                                                "  }" +
                                                 "})();")
                                     }, 200)
                                 }
                                 false
                             }
 
+                            fun injectFocusListener(v: WebView?) {
+                                v?.evaluateJavascript(
+                                    "(function() {" +
+                                    "  if (window.__carInputListenerAdded) return;" +
+                                    "  window.__carInputListenerAdded = true;" +
+                                    "  document.addEventListener('focusin', function(e) {" +
+                                    "    var el = e.target;" +
+                                    "    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('contenteditable') === 'true')) {" +
+                                    "      var type = (el.getAttribute('type') || 'text').toLowerCase();" +
+                                    "      var val = el.value || el.innerText || '';" +
+                                    "      if (window.CarBridge && typeof window.CarBridge.onInputFocused === 'function') {" +
+                                    "        window.CarBridge.onInputFocused(val, type);" +
+                                    "      }" +
+                                    "    }" +
+                                    "  }, true);" +
+                                    "})();",
+                                    null
+                                )
+                            }
+
                             webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    super.onPageStarted(view, url, favicon)
+                                    injectFocusListener(view)
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     canGoBack = view?.canGoBack() == true
                                     canGoForward = view?.canGoForward() == true
+                                    injectFocusListener(view)
                                 }
                             }
                             webChromeClient = object : WebChromeClient() {
-                                override fun onShowCustomView(
-                                    view: View?,
-                                    callback: CustomViewCallback?
-                                ) {
+                                override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+                                    val newWebView = WebView(view!!.context).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                                                view.loadUrl(request?.url.toString())
+                                                return true
+                                            }
+                                        }
+                                    }
+                                    val transport = resultMsg?.obj as? WebView.WebViewTransport
+                                    transport?.webView = newWebView
+                                    resultMsg?.sendToTarget()
+                                    return true
+                                }
+
+                                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                                     customView = view
                                     customViewCallback = callback
                                 }
@@ -285,11 +349,39 @@ fun RuTubeScreen(onBack: () -> Unit) {
 
         if (showKeyboardDialog) {
             CarOnScreenKeyboardDialog(
-                initialText = "",
+                initialText = keyboardInitialText,
+                inputType = keyboardInputType,
                 onDismiss = { showKeyboardDialog = false },
                 onConfirm = { query ->
-                    val encoded = runCatching { URLEncoder.encode(query, "UTF-8") }.getOrDefault(query)
-                    webView?.loadUrl("https://rutube.ru/search/?query=$encoded")
+                    val safeText = query.replace("'", "\\'").replace("\n", " ")
+                    webView?.evaluateJavascript(
+                        "(function(val) {" +
+                        "  var el = document.activeElement;" +
+                        "  var isInput = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('contenteditable') === 'true' || (el.className && el.className.indexOf('input') !== -1) || el.getAttribute('role') === 'textbox');" +
+                        "  if (isInput) {" +
+                        "    if (el.isContentEditable) {" +
+                        "      el.innerText = val;" +
+                        "    } else {" +
+                        "      var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;" +
+                        "      var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');" +
+                        "      if (descriptor && descriptor.set) {" +
+                        "        descriptor.set.call(el, val);" +
+                        "      } else {" +
+                        "        el.value = val;" +
+                        "      }" +
+                        "    }" +
+                        "    el.dispatchEvent(new Event('input', { bubbles: true }));" +
+                        "    el.dispatchEvent(new Event('change', { bubbles: true }));" +
+                        "    el.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, key: 'Enter', bubbles: true }));" +
+                        "    el.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, key: 'Enter', bubbles: true }));" +
+                        "    if (typeof el.blur === 'function') el.blur();" +
+                        "  } else {" +
+                        "    var encoded = encodeURIComponent(val);" +
+                        "    window.location.href = 'https://rutube.ru/search/?query=' + encoded;" +
+                        "  }" +
+                        "})('$safeText');",
+                        null
+                    )
                 }
             )
         }

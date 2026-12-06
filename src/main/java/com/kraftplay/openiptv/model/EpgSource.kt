@@ -10,5 +10,6 @@ data class EpgSource(
     val enabled: Boolean = true,
     val password: String? = null,
     val autoUpdateInterval: String = "On launch",
-    val lastUpdatedTime: Long = 0L
+    val lastUpdatedTime: Long = 0L,
+    val timeOffsetHours: Int = 0
 )

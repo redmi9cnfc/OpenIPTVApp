@@ -1,10 +1,17 @@
 package com.kraftplay.openiptv.ui
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -18,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -37,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,14 +72,17 @@ fun BrowserScreen(
     var pageTitle by remember { mutableStateOf(tr("Браузер")) }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
-    var showKeyboardDialog by remember { mutableStateOf(false) }
     var isFullscreenMode by remember { mutableStateOf(false) }
+
+    var showKeyboardDialog by remember { mutableStateOf(false) }
+    var keyboardInitialText by remember { mutableStateOf("") }
+    var keyboardInputType by remember { mutableStateOf("text") }
 
     var customView: View? by remember { mutableStateOf(null) }
     var customViewCallback: WebChromeClient.CustomViewCallback? by remember { mutableStateOf(null) }
 
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+    DisposableEffect(Unit) {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             val req = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(
@@ -112,7 +124,6 @@ fun BrowserScreen(
             .background(Color.Black)
     ) {
         if (customView != null) {
-            // Полноэкранный видеоплеер (HTML5 video)
             AndroidView(
                 factory = { customView!! },
                 modifier = Modifier.fillMaxSize()
@@ -122,11 +133,10 @@ fun BrowserScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 if (!isFullscreenMode) {
-                    // Панель управления браузера
                     Surface(
                         color = Color(0xFF181818),
                         contentColor = Color.White,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().statusBarsPadding()
                     ) {
                         Row(
                             modifier = Modifier
@@ -145,7 +155,7 @@ fun BrowserScreen(
                                 }) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "Назад к каналам",
+                                        contentDescription = tr("Назад к каналам"),
                                         tint = Color.White
                                     )
                                 }
@@ -169,11 +179,13 @@ fun BrowserScreen(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = {
+                                    keyboardInitialText = currentUrl
+                                    keyboardInputType = "text"
                                     showKeyboardDialog = true
                                 }) {
                                     Icon(
                                         imageVector = Icons.Default.Search,
-                                        contentDescription = "Поиск / Ввод адреса",
+                                        contentDescription = tr("Поиск / Ввод адреса"),
                                         tint = Color.White
                                     )
                                 }
@@ -195,7 +207,7 @@ fun BrowserScreen(
                                 }) {
                                     Icon(
                                         imageVector = Icons.Default.Mic,
-                                        contentDescription = "Голосовой поиск",
+                                        contentDescription = tr("Голосовой поиск"),
                                         tint = Color.White
                                     )
                                 }
@@ -205,7 +217,7 @@ fun BrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.ChevronLeft,
-                                        contentDescription = "Назад в браузере",
+                                        contentDescription = tr("Назад в браузере"),
                                         tint = if (canGoBack) Color.White else Color.Gray
                                     )
                                 }
@@ -215,7 +227,7 @@ fun BrowserScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.ChevronRight,
-                                        contentDescription = "Вперед в браузере",
+                                        contentDescription = tr("Вперед в браузере"),
                                         tint = if (canGoForward) Color.White else Color.Gray
                                     )
                                 }
@@ -224,21 +236,21 @@ fun BrowserScreen(
                                 }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Home,
-                                        contentDescription = "Главная страница",
+                                        contentDescription = tr("Главная страница"),
                                         tint = Color.White
                                     )
                                 }
                                 IconButton(onClick = { webView?.reload() }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "Обновить страницу",
+                                        contentDescription = tr("Обновить страницу"),
                                         tint = Color.White
                                     )
                                 }
                                 IconButton(onClick = { isFullscreenMode = true }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Fullscreen,
-                                        contentDescription = "На весь экран",
+                                        contentDescription = tr("На весь экран"),
                                         tint = Color.White
                                     )
                                 }
@@ -248,7 +260,7 @@ fun BrowserScreen(
                                 }) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Выйти",
+                                        contentDescription = tr("Выйти"),
                                         tint = Color(0xFFFF5252)
                                     )
                                 }
@@ -257,7 +269,6 @@ fun BrowserScreen(
                     }
                 }
 
-                // Встроенный WebView плеера браузера
                 AndroidView(
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -267,6 +278,12 @@ fun BrowserScreen(
                             )
                             isFocusable = true
                             isFocusableInTouchMode = true
+
+                            // Enable Cookies & Third-Party Cookies for OAuth logins
+                            val cookieManager = CookieManager.getInstance()
+                            cookieManager.setAcceptCookie(true)
+                            cookieManager.setAcceptThirdPartyCookies(this, true)
+
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.databaseEnabled = true
@@ -276,28 +293,37 @@ fun BrowserScreen(
                             settings.allowFileAccessFromFileURLs = true
                             @Suppress("DEPRECATION")
                             settings.allowUniversalAccessFromFileURLs = true
-                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                             settings.javaScriptCanOpenWindowsAutomatically = true
+                            settings.setSupportMultipleWindows(true)
                             settings.mediaPlaybackRequiresUserGesture = false
                             settings.useWideViewPort = true
                             settings.loadWithOverviewMode = true
-                            settings.userAgentString =
-                                "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 MediaStationX/1.0.220"
+
+                            // Standard Chrome UA without '; wv' / 'Version/4.0' to allow Google/Yandex OAuth
+                            val defaultUa = settings.userAgentString.orEmpty()
+                            settings.userAgentString = defaultUa
+                                .replace("; wv", "")
+                                .replace("Version/4.0 ", "")
 
                             addJavascriptInterface(
                                 object {
-                                    @android.webkit.JavascriptInterface
+                                    @JavascriptInterface
                                     fun getVersion(): String = "1.0.220"
 
-                                    @android.webkit.JavascriptInterface
+                                    @JavascriptInterface
                                     fun getPlatform(): String = "android"
 
-                                    @android.webkit.JavascriptInterface
+                                    @JavascriptInterface
                                     fun ready() {}
 
-                                    @android.webkit.JavascriptInterface
-                                    fun onInputFocused(initialValue: String) {
+                                    @JavascriptInterface
+                                    fun onInputFocused(initialValue: String?, type: String?) {
                                         post {
+                                            val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                            imm?.hideSoftInputFromWindow(windowToken, 0)
+                                            keyboardInitialText = initialValue.orEmpty()
+                                            keyboardInputType = type?.takeIf { it.isNotBlank() } ?: "text"
                                             showKeyboardDialog = true
                                         }
                                     }
@@ -310,60 +336,58 @@ fun BrowserScreen(
                                     v.requestFocus()
                                     postDelayed({
                                         loadUrl("javascript:(function() {" +
-                                                "var e = document.activeElement;" +
-                                                "var isInput = e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.isContentEditable || e.getAttribute('contenteditable') === 'true' || (e.className && e.className.indexOf('input') !== -1) || e.getAttribute('role') === 'textbox');" +
-                                                "if (isInput) {" +
-                                                "  var val = e.value || e.innerText || '';" +
-                                                "  if (window.CarBridge) window.CarBridge.onInputFocused(val);" +
-                                                "}" +
+                                                "  var el = document.activeElement;" +
+                                                "  var isInput = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('contenteditable') === 'true');" +
+                                                "  if (isInput) {" +
+                                                "    var val = el.value || el.innerText || '';" +
+                                                "    var type = (el.getAttribute('type') || 'text').toLowerCase();" +
+                                                "    if (window.CarBridge) window.CarBridge.onInputFocused(val, type);" +
+                                                "  }" +
                                                 "})();")
                                     }, 150)
                                 }
                                 false
                             }
 
+                            fun injectFocusListener(v: WebView?) {
+                                v?.evaluateJavascript(
+                                    "(function() {" +
+                                    "  if (window.__carInputListenerAdded) return;" +
+                                    "  window.__carInputListenerAdded = true;" +
+                                    "  document.addEventListener('focusin', function(e) {" +
+                                    "    var el = e.target;" +
+                                    "    if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('contenteditable') === 'true')) {" +
+                                    "      var type = (el.getAttribute('type') || 'text').toLowerCase();" +
+                                    "      var val = el.value || el.innerText || '';" +
+                                    "      if (window.CarBridge && typeof window.CarBridge.onInputFocused === 'function') {" +
+                                    "        window.CarBridge.onInputFocused(val, type);" +
+                                    "      }" +
+                                    "    }" +
+                                    "  }, true);" +
+                                    "})();",
+                                    null
+                                )
+                            }
+
                             webViewClient = object : WebViewClient() {
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                                     super.onPageStarted(view, url, favicon)
-                                    view?.evaluateJavascript(
-                                        "(function() {" +
-                                        "  var msxObj = {" +
-                                        "    version: '1.0.220'," +
-                                        "    platform: 'android'," +
-                                        "    ready: function() {}," +
-                                        "    getStartParameter: function() { return ''; }," +
-                                        "    hasStartParameter: function() { return false; }," +
-                                        "    isPlugin: function() { return false; }" +
-                                        "  };" +
-                                        "  if (typeof window.MSX === 'undefined') window.MSX = msxObj;" +
-                                        "  if (typeof window.msx === 'undefined') window.msx = msxObj;" +
-                                        "})();",
-                                        null
-                                    )
+                                    injectFocusListener(view)
                                 }
 
-                                override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                                    val targetUrl = request?.url?.toString() ?: ""
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                    val targetUrl = request?.url?.toString().orEmpty()
                                     if (targetUrl.contains("benzac.de/download") || targetUrl.contains("msx.benzac.de/#download") || targetUrl.contains("download_msx")) {
                                         return true
                                     }
                                     return super.shouldOverrideUrlLoading(view, request)
                                 }
 
-                                override fun onReceivedSslError(
-                                    view: WebView?,
-                                    handler: android.webkit.SslErrorHandler?,
-                                    error: android.net.http.SslError?
-                                ) {
+                                override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: android.net.http.SslError?) {
                                     handler?.proceed()
                                 }
 
-                                override fun onReceivedError(
-                                    view: WebView?,
-                                    errorCode: Int,
-                                    description: String?,
-                                    failingUrl: String?
-                                ) {
+                                override fun onReceivedError(view: WebView?, errorCode: Int, description: String?, failingUrl: String?) {
                                     if (failingUrl?.startsWith("https://", ignoreCase = true) == true) {
                                         val httpFallback = failingUrl.replaceFirst("https://", "http://", ignoreCase = true)
                                         view?.loadUrl(httpFallback)
@@ -374,37 +398,36 @@ fun BrowserScreen(
                                     super.onPageFinished(view, url)
                                     canGoBack = view?.canGoBack() == true
                                     canGoForward = view?.canGoForward() == true
-                                    currentUrl = url ?: ""
-                                    pageTitle = view?.title ?: "Браузер"
-                                    view?.evaluateJavascript(
-                                        "(function() {" +
-                                        "  var msxObj = {" +
-                                        "    version: '1.0.220'," +
-                                        "    platform: 'android'," +
-                                        "    ready: function() {}," +
-                                        "    getStartParameter: function() { return ''; }," +
-                                        "    hasStartParameter: function() { return false; }," +
-                                        "    isPlugin: function() { return false; }" +
-                                        "  };" +
-                                        "  if (typeof window.MSX === 'undefined') window.MSX = msxObj;" +
-                                        "  if (typeof window.msx === 'undefined') window.msx = msxObj;" +
-                                        "})();",
-                                        null
-                                    )
+                                    currentUrl = url.orEmpty()
+                                    pageTitle = view?.title ?: tr("Браузер")
+                                    injectFocusListener(view)
                                 }
                             }
+
                             webChromeClient = object : WebChromeClient() {
                                 override fun onReceivedTitle(view: WebView?, title: String?) {
                                     super.onReceivedTitle(view, title)
-                                    if (!title.isNullOrEmpty()) {
-                                        pageTitle = title
-                                    }
+                                    if (!title.isNullOrEmpty()) pageTitle = title
                                 }
 
-                                override fun onShowCustomView(
-                                    view: View?,
-                                    callback: CustomViewCallback?
-                                ) {
+                                override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+                                    val newWebView = WebView(view!!.context).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
+                                                view.loadUrl(request?.url.toString())
+                                                return true
+                                            }
+                                        }
+                                    }
+                                    val transport = resultMsg?.obj as? WebView.WebViewTransport
+                                    transport?.webView = newWebView
+                                    resultMsg?.sendToTarget()
+                                    return true
+                                }
+
+                                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                                     customView = view
                                     customViewCallback = callback
                                 }
@@ -428,7 +451,8 @@ fun BrowserScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(12.dp),
+                    .padding(12.dp)
+                    .statusBarsPadding(),
                 contentAlignment = Alignment.TopStart
             ) {
                 Surface(
@@ -447,11 +471,11 @@ fun BrowserScreen(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                                imageVector = Icons.Rounded.FullscreenExit,
-                                contentDescription = tr("Выйти из полноэкранного режима"),
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            imageVector = Icons.Rounded.FullscreenExit,
+                            contentDescription = tr("Выйти из полноэкранного режима"),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
             }
@@ -459,34 +483,41 @@ fun BrowserScreen(
 
         if (showKeyboardDialog) {
             CarOnScreenKeyboardDialog(
-                initialText = currentUrl,
+                initialText = keyboardInitialText,
+                inputType = keyboardInputType,
                 onDismiss = { showKeyboardDialog = false },
                 onConfirm = { query ->
                     val safeText = query.replace("'", "\\'").replace("\n", " ")
-                    val targetSearchUrl = if (query.startsWith("http://") || query.startsWith("https://")) {
-                        query
-                    } else if (query.contains(".") && !query.contains(" ")) {
-                        "https://$query"
-                    } else {
-                        val encoded = runCatching { URLEncoder.encode(query, "UTF-8") }.getOrDefault(query)
-                        "https://www.google.com/search?q=$encoded"
-                    }
-                    webView?.loadUrl("javascript:(function() {" +
-                            "var e = document.activeElement;" +
-                            "var isInput = e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.isContentEditable || e.getAttribute('contenteditable') === 'true' || (e.className && e.className.indexOf('input') !== -1) || e.getAttribute('role') === 'textbox');" +
-                            "if (isInput) {" +
-                            "  if (e.isContentEditable) e.innerText = '$safeText';" +
-                            "  else e.value = '$safeText';" +
-                            "  e.dispatchEvent(new InputEvent('input', { bubbles: true, data: '$safeText', inputType: 'insertText' }));" +
-                            "  e.dispatchEvent(new Event('change', { bubbles: true }));" +
-                            "  e.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, key: 'Enter', bubbles: true }));" +
-                            "  e.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, key: 'Enter', bubbles: true }));" +
-                            "} else if (typeof window.MSX !== 'undefined' && window.MSX.executeAction) {" +
-                            "  window.MSX.executeAction('search:' + '$safeText');" +
-                            "} else {" +
-                            "  window.location.href = '$targetSearchUrl';" +
-                            "}" +
-                            "})();")
+                    webView?.evaluateJavascript(
+                        "(function(val) {" +
+                        "  var el = document.activeElement;" +
+                        "  var isInput = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('contenteditable') === 'true' || (el.className && el.className.indexOf('input') !== -1) || el.getAttribute('role') === 'textbox');" +
+                        "  if (isInput) {" +
+                        "    if (el.isContentEditable) {" +
+                        "      el.innerText = val;" +
+                        "    } else {" +
+                        "      var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;" +
+                        "      var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');" +
+                        "      if (descriptor && descriptor.set) {" +
+                        "        descriptor.set.call(el, val);" +
+                        "      } else {" +
+                        "        el.value = val;" +
+                        "      }" +
+                        "    }" +
+                        "    el.dispatchEvent(new Event('input', { bubbles: true }));" +
+                        "    el.dispatchEvent(new Event('change', { bubbles: true }));" +
+                        "    el.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, key: 'Enter', bubbles: true }));" +
+                        "    el.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, key: 'Enter', bubbles: true }));" +
+                        "    if (typeof el.blur === 'function') el.blur();" +
+                        "  } else {" +
+                        "    var targetSearchUrl = (val.startsWith('http://') || val.startsWith('https://')) ? val :" +
+                        "      (val.indexOf('.') !== -1 && val.indexOf(' ') === -1) ? 'https://' + val :" +
+                        "      'https://www.google.com/search?q=' + encodeURIComponent(val);" +
+                        "    window.location.href = targetSearchUrl;" +
+                        "  }" +
+                        "})('$safeText');",
+                        null
+                    )
                 }
             )
         }

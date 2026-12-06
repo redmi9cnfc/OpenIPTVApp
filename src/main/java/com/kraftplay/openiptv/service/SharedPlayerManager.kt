@@ -24,8 +24,13 @@ object SharedPlayerManager {
     private var currentBufferingLevel: String = "Standard"
     private var currentDecoderSetting: String = "Auto"
 
+    @JvmOverloads
     @Synchronized
-    fun getOrCreatePlayer(context: Context, bufferingLevel: String = currentBufferingLevel): ExoPlayer {
+    fun getOrCreatePlayer(
+        context: Context,
+        bufferingLevel: String = currentBufferingLevel,
+        customUserAgentOverride: String? = null
+    ): ExoPlayer {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences("iptv_prefs", Context.MODE_PRIVATE)
         val decoderSetting = prefs.getString("hardware_decoder", "Auto") ?: "Auto"
@@ -68,11 +73,16 @@ object SharedPlayerManager {
             .setBufferDurationsMs(minBuffer, maxBuffer, 1500, 3000)
             .build()
 
+        val useDefaultUa = prefs.getBoolean("use_default_user_agent", true)
+        val globalCustomUa = prefs.getString("custom_user_agent", "")?.takeIf { it.isNotBlank() }
+        val userAgentSetting = customUserAgentOverride?.takeIf { it.isNotBlank() }
+            ?: if (useDefaultUa || globalCustomUa.isNullOrBlank()) "VLC/3.0.18 LibVLC/3.0.18" else globalCustomUa
+
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(25_000)
-            .setUserAgent("VLC/3.0.18 LibVLC/3.0.18")
+            .setUserAgent(userAgentSetting)
 
         val mediaSourceFactory = DefaultMediaSourceFactory(appContext)
             .setDataSourceFactory(httpDataSourceFactory)
