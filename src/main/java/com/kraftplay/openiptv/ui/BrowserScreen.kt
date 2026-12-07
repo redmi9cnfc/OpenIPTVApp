@@ -486,6 +486,31 @@ fun BrowserScreen(
                 initialText = keyboardInitialText,
                 inputType = keyboardInputType,
                 onDismiss = { showKeyboardDialog = false },
+                onTextChange = { liveText ->
+                    val safeText = liveText.replace("'", "\\'").replace("\n", " ")
+                    webView?.evaluateJavascript(
+                        "(function(val) {" +
+                        "  var el = document.activeElement;" +
+                        "  var isInput = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.getAttribute('contenteditable') === 'true' || (el.className && el.className.indexOf('input') !== -1) || el.getAttribute('role') === 'textbox');" +
+                        "  if (isInput) {" +
+                        "    if (el.isContentEditable) {" +
+                        "      el.innerText = val;" +
+                        "    } else {" +
+                        "      var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;" +
+                        "      var descriptor = Object.getOwnPropertyDescriptor(proto, 'value');" +
+                        "      if (descriptor && descriptor.set) {" +
+                        "        descriptor.set.call(el, val);" +
+                        "      } else {" +
+                        "        el.value = val;" +
+                        "      }" +
+                        "    }" +
+                        "    el.dispatchEvent(new Event('input', { bubbles: true }));" +
+                        "    el.dispatchEvent(new Event('change', { bubbles: true }));" +
+                        "  }" +
+                        "})('$safeText');",
+                        null
+                    )
+                },
                 onConfirm = { query ->
                     val safeText = query.replace("'", "\\'").replace("\n", " ")
                     webView?.evaluateJavascript(

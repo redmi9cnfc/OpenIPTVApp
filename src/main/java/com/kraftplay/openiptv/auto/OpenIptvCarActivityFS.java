@@ -25,11 +25,19 @@ public class OpenIptvCarActivityFS extends OpenIptvCarActivity {
             } catch (Throwable ignored) {}
 
             if (getCarUiController() != null) {
-                if (getCarUiController().getStatusBarController() != null) {
-                    getCarUiController().getStatusBarController().hideAppHeader();
+                com.google.android.apps.auto.sdk.StatusBarController sbc = getCarUiController().getStatusBarController();
+                if (sbc != null) {
+                    try { sbc.hideAppHeader(); } catch (Throwable ignored) {}
+                    try { sbc.hideClock(); } catch (Throwable ignored) {}
+                    try { sbc.hideTitle(); } catch (Throwable ignored) {}
+                    try { sbc.hideConnectivityLevel(); } catch (Throwable ignored) {}
+                    try { sbc.hideBatteryLevel(); } catch (Throwable ignored) {}
+                    try { sbc.hideMicButton(); } catch (Throwable ignored) {}
+                    try { sbc.setAppBarAlpha(0.0f); } catch (Throwable ignored) {}
+                    try { sbc.setAppBarBackgroundColor(0x00000000); } catch (Throwable ignored) {}
                 }
                 if (getCarUiController().getMenuController() != null) {
-                    getCarUiController().getMenuController().hideMenuButton();
+                    try { getCarUiController().getMenuController().hideMenuButton(); } catch (Throwable ignored) {}
                 }
             }
         } catch (Throwable ignored) {}

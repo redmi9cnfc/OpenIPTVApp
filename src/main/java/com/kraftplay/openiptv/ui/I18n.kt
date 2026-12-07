@@ -680,5 +680,10 @@ internal val EN_STRINGS: Map<String, String> = hashMapOf(
     "Модуль активен! Боковой сайдбар и рамки Android Auto скрыты." to "Module active! AA sidebar and system rails are hidden.",
     "Для удаления сайдбара AA включите модуль OpenIPTV в LSPosed / Xposed Manager для приложения Android Auto (gearhead)" to "To remove AA sidebar, enable OpenIPTV module in LSPosed / Xposed Manager for Android Auto (gearhead)",
     "Модуль LSPosed активен" to "LSPosed module is active",
-    "Откройте LSPosed Manager и включите OpenIPTV с галочкой Android Auto (gearhead)" to "Open LSPosed Manager and enable OpenIPTV with Android Auto (gearhead) checked"
+    "Откройте LSPosed Manager и включите OpenIPTV с галочкой Android Auto (gearhead)" to "Open LSPosed Manager and enable OpenIPTV with Android Auto (gearhead) checked",
+    "Установить OpenCompanion (APK)" to "Install OpenCompanion (APK)",
+    "OpenCompanion установлен (автономное приложение)" to "OpenCompanion is installed (standalone app)",
+    "Нажмите, чтобы установить отдельное приложение OpenCompanion для 100% отображения во весь экран без рамок AA" to "Tap to install standalone OpenCompanion app for 100% full screen without AA rails",
+    "Разрешите установку из неизвестных источников" to "Allow installation from unknown sources",
+    "Запуск установки OpenCompanion..." to "Starting OpenCompanion installation..."
 )

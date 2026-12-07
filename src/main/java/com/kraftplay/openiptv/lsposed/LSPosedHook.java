@@ -12,6 +12,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 public class LSPosedHook implements IXposedHookLoadPackage {
 
     public static final String TARGET_APP = "com.kraftplay.openiptv";
+    public static final String COMPANION_PKG = "com.kraftplay.openiptv.companion";
     public static final String GEARHEAD_PKG = "com.google.android.projection.gearhead";
     public static final String GMS_PKG = "com.google.android.gms";
     public static final String GPLAY_PKG = "com.android.vending";
@@ -19,8 +20,9 @@ public class LSPosedHook implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
-        if (TARGET_APP.equals(lpparam.packageName)) {
+        if (TARGET_APP.equals(lpparam.packageName) || COMPANION_PKG.equals(lpparam.packageName)) {
             markSelfActive(lpparam);
+            hookActivityWindowBounds(lpparam);
         }
 
         if (GEARHEAD_PKG.equals(lpparam.packageName) ||
@@ -65,7 +67,6 @@ public class LSPosedHook implements IXposedHookLoadPackage {
             spoofInstallSourceInfoMethod("getUpdateOwnerPackageName", lpparam.classLoader);
         }
 
-        // Подмена getInstallSourceInfo в IPackageManager (перегрузки с 1 и 2 аргументами)
         try {
             XposedHelpers.findAndHookMethod(
                     IPM_STUB_PROXY,
@@ -111,7 +112,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             String pkg = (String) param.args[0];
-                            if (pkg != null && (pkg.equals(TARGET_APP) || pkg.startsWith(TARGET_APP + "."))) {
+                            if (pkg != null && (pkg.equals(TARGET_APP) || pkg.equals(COMPANION_PKG) || pkg.startsWith(TARGET_APP + "."))) {
                                 param.setResult(GPLAY_PKG);
                             }
                         }
@@ -127,7 +128,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             String pkg = (String) param.args[0];
-                            if (pkg != null && (pkg.equals(TARGET_APP) || pkg.startsWith(TARGET_APP + "."))) {
+                            if (pkg != null && (pkg.equals(TARGET_APP) || pkg.equals(COMPANION_PKG) || pkg.startsWith(TARGET_APP + "."))) {
                                 param.setResult(GPLAY_PKG);
                             }
                         }
@@ -140,7 +141,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
 
     private void modifyInstallSourceInfoResult(XC_MethodHook.MethodHookParam param) {
         String pkg = (String) param.args[0];
-        if (pkg != null && (pkg.equals(TARGET_APP) || pkg.startsWith(TARGET_APP + "."))) {
+        if (pkg != null && (pkg.equals(TARGET_APP) || pkg.equals(COMPANION_PKG) || pkg.startsWith(TARGET_APP + "."))) {
             Object info = param.getResult();
             if (info != null) {
                 try { XposedHelpers.setObjectField(info, "mInitiatingPackageName", GPLAY_PKG); } catch (Throwable ignored) {}
@@ -156,7 +157,8 @@ public class LSPosedHook implements IXposedHookLoadPackage {
         String[] restrictionsClasses = new String[]{
                 "com.google.android.apps.auto.sdk.CarUxRestrictions",
                 "android.car.drivingstate.CarUxRestrictions",
-                "com.google.android.gms.car.CarUxRestrictions"
+                "com.google.android.gms.car.CarUxRestrictions",
+                "com.google.android.gearhead.sdk.drivingstate.CarUxRestrictions"
         };
         for (String className : restrictionsClasses) {
             try {
@@ -265,7 +267,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
         }
     }
 
-    /** 6. Принудительное расширение геометрии окна активности во весь физический экран */
+    /** 6. Принудительное расширение геометрии окна активности во весь физический экран (как в Fermata) */
     private void hookActivityWindowBounds(XC_LoadPackage.LoadPackageParam lpparam) {
         try {
             Class<?> carActivityClass = XposedHelpers.findClassIfExists(
@@ -273,57 +275,75 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                     lpparam.classLoader
             );
             if (carActivityClass != null) {
-                XposedHelpers.findAndHookMethod(
-                        carActivityClass,
-                        "onCreate",
-                        android.os.Bundle.class,
-                        new XC_MethodHook() {
-                            @Override
-                            protected void afterHookedMethod(MethodHookParam param) {
-                                Object activity = param.thisObject;
-                                if (activity != null) {
-                                    String name = activity.getClass().getName();
-                                    if (name.contains("OpenIptv") || name.contains("Companion") || name.contains("Car") || name.contains("FS") || name.contains("Mirror")) {
-                                        try {
-                                            android.view.Window win = (android.view.Window) XposedHelpers.callMethod(activity, "getWindow");
-                                            if (win != null) {
-                                                win.setLayout(
-                                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                                                );
-                                                win.addFlags(
-                                                        android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
-                                                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                                                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-                                                );
-                                                int fullScreenFlags = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                                                        | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                                                        | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                                        | android.view.View.SYSTEM_UI_FLAG_LOW_PROFILE
-                                                        | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
-                                                        | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                                                        | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE
-                                                        | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
-                                                win.getDecorView().setSystemUiVisibility(fullScreenFlags);
-                                            }
-                                        } catch (Throwable ignored) {}
+                XC_MethodHook fullScreenHook = new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        Object activity = param.thisObject;
+                        if (activity != null) {
+                            try {
+                                android.view.Window win = (android.view.Window) XposedHelpers.callMethod(activity, "getWindow");
+                                if (win == null) {
+                                    win = (android.view.Window) XposedHelpers.callMethod(activity, "c");
+                                }
+                                if (win != null) {
+                                    win.setLayout(
+                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                    );
+                                    win.addFlags(
+                                            android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+                                                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                                                    | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                                    );
+                                    int fullScreenFlags = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                                            | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                            | android.view.View.SYSTEM_UI_FLAG_LOW_PROFILE
+                                            | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                            | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                            | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE
+                                            | android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+                                    if (win.getDecorView() != null) {
+                                        win.getDecorView().setSystemUiVisibility(fullScreenFlags);
                                     }
                                 }
-                            }
+                            } catch (Throwable ignored) {}
                         }
-                );
+                    }
+                };
+
+                try {
+                    XposedHelpers.findAndHookMethod(carActivityClass, "onCreate", android.os.Bundle.class, fullScreenHook);
+                } catch (Throwable ignored) {}
+                try {
+                    XposedHelpers.findAndHookMethod(carActivityClass, "onStart", fullScreenHook);
+                } catch (Throwable ignored) {}
+                try {
+                    XposedHelpers.findAndHookMethod(carActivityClass, "onResume", fullScreenHook);
+                } catch (Throwable ignored) {}
             }
         } catch (Throwable ignored) {}
     }
 
-    /** 7. Скрытие сайдбара и док-панели Coolwalk для 100% разворачивания картинки */
+    /** 7. Скрытие сайдбара, док-панели, статус-бара (часов) и отключение оконного тайлинга Coolwalk */
     private void hookGearheadCoolwalkRail(XC_LoadPackage.LoadPackageParam lpparam) {
         String[] railControllers = new String[]{
                 "com.google.android.apps.auto.components.systemui.sidebar.SidebarController",
                 "com.google.android.apps.auto.components.systemui.rail.RailController",
                 "com.google.android.apps.auto.components.systemui.facets.FacetBarController",
                 "com.google.android.apps.auto.carapphost.apphost.AppHostInsets",
-                "com.google.android.apps.auto.components.systemui.view.SystemUiInsets"
+                "com.google.android.apps.auto.components.systemui.view.SystemUiInsets",
+                "com.google.android.apps.auto.components.coolwalk.CoolwalkController",
+                "com.google.android.apps.auto.components.coolwalk.CoolwalkLayout",
+                "com.google.android.apps.auto.components.coolwalk.CoolwalkTile",
+                "com.google.android.apps.auto.components.systemui.statusbar.StatusBarController",
+                "com.google.android.apps.auto.components.systemui.statusbar.CarStatusBar",
+                "com.google.android.apps.auto.components.systemui.statusbar.StatusBarView",
+                "com.google.android.apps.auto.components.systemui.header.HeaderController",
+                "com.google.android.apps.auto.components.systemui.view.HeaderView",
+                "com.google.android.apps.auto.carapphost.apphost.AppHostHeader",
+                "com.google.android.apps.auto.carapphost.apphost.AppHostStatusBar"
         };
 
         for (String className : railControllers) {
@@ -334,7 +354,14 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                 XposedHelpers.findAndHookMethod(clazz, "isRailVisible", XC_MethodReplacement.returnConstant(false));
                 XposedHelpers.findAndHookMethod(clazz, "getRailWidth", XC_MethodReplacement.returnConstant(0));
                 XposedHelpers.findAndHookMethod(clazz, "getRailHeight", XC_MethodReplacement.returnConstant(0));
+                XposedHelpers.findAndHookMethod(clazz, "isCoolwalkEnabled", XC_MethodReplacement.returnConstant(false));
+                XposedHelpers.findAndHookMethod(clazz, "isSplitScreenSupported", XC_MethodReplacement.returnConstant(false));
                 XposedHelpers.findAndHookMethod(clazz, "getInsets", XC_MethodReplacement.returnConstant(new android.graphics.Rect(0, 0, 0, 0)));
+                XposedHelpers.findAndHookMethod(clazz, "isStatusBarVisible", XC_MethodReplacement.returnConstant(false));
+                XposedHelpers.findAndHookMethod(clazz, "isHeaderVisible", XC_MethodReplacement.returnConstant(false));
+                XposedHelpers.findAndHookMethod(clazz, "getStatusBarHeight", XC_MethodReplacement.returnConstant(0));
+                XposedHelpers.findAndHookMethod(clazz, "getHeaderHeight", XC_MethodReplacement.returnConstant(0));
+                XposedHelpers.findAndHookMethod(clazz, "getTopInset", XC_MethodReplacement.returnConstant(0));
             } catch (Throwable ignored) {}
         }
     }

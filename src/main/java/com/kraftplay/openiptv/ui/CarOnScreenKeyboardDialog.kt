@@ -51,6 +51,7 @@ fun CarOnScreenKeyboardDialog(
     initialText: String = "",
     inputType: String = "text",
     onDismiss: () -> Unit,
+    onTextChange: ((String) -> Unit)? = null,
     onConfirm: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -71,6 +72,11 @@ fun CarOnScreenKeyboardDialog(
                 else -> KeyboardLayoutMode.RU
             }
         )
+    }
+
+    val updateText: (String) -> Unit = { newText ->
+        inputText = newText
+        onTextChange?.invoke(newText)
     }
 
     Box(
@@ -133,7 +139,7 @@ fun CarOnScreenKeyboardDialog(
 
                         if (inputText.isNotEmpty()) {
                             IconButton(
-                                onClick = { inputText = "" },
+                                onClick = { updateText("") },
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(Icons.Default.Clear, contentDescription = "Clear", tint = Color.Gray)
@@ -147,7 +153,7 @@ fun CarOnScreenKeyboardDialog(
                         onClick = {
                             com.kraftplay.openiptv.util.VoiceInputHelper.startSpeechRecognition(
                                 context = context,
-                                onResult = { spoken -> inputText = spoken }
+                                onResult = { spoken -> updateText(spoken) }
                             )
                         },
                         modifier = Modifier
@@ -216,11 +222,11 @@ fun CarOnScreenKeyboardDialog(
                                     .clickable {
                                         when (key) {
                                             "⇧" -> isCaps = !isCaps
-                                            "⌫" -> if (inputText.isNotEmpty()) inputText = inputText.dropLast(1)
+                                            "⌫" -> if (inputText.isNotEmpty()) updateText(inputText.dropLast(1))
                                             "#+=" -> layoutMode = KeyboardLayoutMode.SYM
                                             "123" -> layoutMode = KeyboardLayoutMode.NUM
                                             else -> {
-                                                inputText += keyText
+                                                updateText(inputText + keyText)
                                                 if (isCaps) isCaps = false
                                             }
                                         }
@@ -312,7 +318,7 @@ fun CarOnScreenKeyboardDialog(
                             .padding(horizontal = 3.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF2B2B36))
-                            .clickable { inputText += " " },
+                            .clickable { updateText(inputText + " ") },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(tr("Пробел"), color = Color.Gray, fontSize = 14.sp)

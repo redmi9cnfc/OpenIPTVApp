@@ -1393,6 +1393,25 @@ fun SettingsScreen(
                                             rotationEnabled = iconRotationEnabled
                                         )
 
+                                        val isCompanionInstalled = remember { com.kraftplay.openiptv.auto.CompanionInstaller.isCompanionInstalled(context) }
+                                        ActionItem(
+                                            icon = Icons.Rounded.GetApp,
+                                            title = tr("Установить OpenCompanion (APK)"),
+                                            subtitle = if (isCompanionInstalled) tr("OpenCompanion установлен (автономное приложение)") else tr("Нажмите, чтобы установить отдельное приложение OpenCompanion для 100% отображения во весь экран без рамок AA"),
+                                            onClick = {
+                                                if (!com.kraftplay.openiptv.auto.CompanionInstaller.canInstallApks(context)) {
+                                                    Toast.makeText(context, tr("Разрешите установку из неизвестных источников"), Toast.LENGTH_LONG).show()
+                                                    com.kraftplay.openiptv.auto.CompanionInstaller.openUnknownSourcesSettings(context)
+                                                } else {
+                                                    Toast.makeText(context, tr("Запуск установки OpenCompanion..."), Toast.LENGTH_SHORT).show()
+                                                    com.kraftplay.openiptv.auto.CompanionInstaller.installCompanionApk(context)
+                                                }
+                                            },
+                                            shapeName = badgeShape,
+                                            badgeColorName = badgeColor,
+                                            rotationEnabled = iconRotationEnabled
+                                        )
+
                                         ToggleItem(
                                             icon = Icons.Rounded.PlayArrow,
                                             title = "Автозапуск в авто",
