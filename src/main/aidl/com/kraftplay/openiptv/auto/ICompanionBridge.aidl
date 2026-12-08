@@ -7,4 +7,5 @@ interface ICompanionBridge {
     void detachSurface();
     void dispatchClick(float x, float y);
     void dispatchScroll(float currentX, float currentY);
+    void dispatchTouchEvent(int action, float x, float y, long eventTime);
 }
