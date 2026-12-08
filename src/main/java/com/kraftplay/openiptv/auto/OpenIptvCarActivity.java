@@ -92,10 +92,29 @@ public class OpenIptvCarActivity extends CarActivity implements
         return dummyActivityRegistry;
     }
 
+    private final android.content.BroadcastReceiver exitReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(android.content.Context context, android.content.Intent intent) {
+            try {
+                de.robv.android.xposed.XposedHelpers.callMethod(OpenIptvCarActivity.this, "finishCarApp");
+            } catch (Throwable t) {
+                try {
+                    de.robv.android.xposed.XposedHelpers.callMethod(OpenIptvCarActivity.this, "finish");
+                } catch (Throwable ignored) {}
+            }
+        }
+    };
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.Theme_AppCompat_NoActionBar);
         super.onCreate(savedInstanceState);
+        androidx.core.content.ContextCompat.registerReceiver(
+                this,
+                exitReceiver,
+                new android.content.IntentFilter("com.kraftplay.openiptv.ACTION_EXIT_AUTO"),
+                androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+        );
         savedStateRegistryController.performRestore(savedInstanceState);
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE);
 
@@ -151,7 +170,12 @@ public class OpenIptvCarActivity extends CarActivity implements
 
         MainViewModel viewModel = new MainViewModel(resolveApplication());
 
-        CarVideoPresentationKt.launchCarAppRoot(composeView, this, viewModel);
+        CarVideoPresentationKt.launchCarAppRoot(composeView, this, viewModel, () -> {
+            try {
+                getOnBackPressedDispatcher().onBackPressed();
+            } catch (Throwable ignored) {}
+            return kotlin.Unit.INSTANCE;
+        });
         setContentView(composeView);
 
         if (composeView.getParent() instanceof View parent) {

@@ -9,6 +9,9 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
+import java.lang.reflect.Method;
+import java.util.Locale;
+
 public class LSPosedHook implements IXposedHookLoadPackage {
 
     public static final String TARGET_APP = "com.kraftplay.openiptv";
@@ -37,6 +40,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
             hookPhenotypeFlags(lpparam);
             hookActivityWindowBounds(lpparam);
             hookGearheadCoolwalkRail(lpparam);
+            hookParkedPolicies(lpparam);
         }
     }
 
@@ -58,7 +62,42 @@ public class LSPosedHook implements IXposedHookLoadPackage {
         }
     }
 
-    /** 1. Белый список: обход подлинности установки для Android Auto 11.x - 18.0 (Android 11-16) */
+    /** Helper: Хукает все методы класса, чьи имена совпадают без учета регистра с targetNames */
+    private void hookMethodsByName(Class<?> clazz, String[] targetNames, XC_MethodHook replacement) {
+        if (clazz == null || targetNames == null || replacement == null) return;
+        try {
+            Method[] methods = clazz.getDeclaredMethods();
+            for (Method m : methods) {
+                String name = m.getName();
+                for (String target : targetNames) {
+                    if (name.equalsIgnoreCase(target)) {
+                        try {
+                            XposedBridge.hookMethod(m, replacement);
+                        } catch (Throwable ignored) {}
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** Helper: Хукает все методы класса, содержащие фрагмент имени substring */
+    private void hookMethodsContainingName(Class<?> clazz, String substring, XC_MethodHook replacement) {
+        if (clazz == null || substring == null || replacement == null) return;
+        try {
+            Method[] methods = clazz.getDeclaredMethods();
+            String subLower = substring.toLowerCase(Locale.ROOT);
+            for (Method m : methods) {
+                if (m.getName().toLowerCase(Locale.ROOT).contains(subLower)) {
+                    try {
+                        XposedBridge.hookMethod(m, replacement);
+                    } catch (Throwable ignored) {}
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** 1. Белый список: обход подлинности установки для Android Auto 11.x - 18.x (Android 11-16) */
     private void hookInstallSource(XC_LoadPackage.LoadPackageParam lpparam) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             spoofInstallSourceInfoMethod("getInitiatingPackageName", lpparam.classLoader);
@@ -152,22 +191,25 @@ public class LSPosedHook implements IXposedHookLoadPackage {
         }
     }
 
-    /** 2. Снятие ограничений UI в движении (CarUxRestrictions) для AA 18.0 */
+    /** 2. Снятие ограничений UI в движении (CarUxRestrictions) для AA 11.x - 18.x */
     private void hookDrivingRestrictions(XC_LoadPackage.LoadPackageParam lpparam) {
         String[] restrictionsClasses = new String[]{
                 "com.google.android.apps.auto.sdk.CarUxRestrictions",
                 "android.car.drivingstate.CarUxRestrictions",
                 "com.google.android.gms.car.CarUxRestrictions",
-                "com.google.android.gearhead.sdk.drivingstate.CarUxRestrictions"
+                "com.google.android.gearhead.sdk.drivingstate.CarUxRestrictions",
+                "com.google.android.apps.auto.components.drivingstate.CarUxRestrictionsManager"
         };
         for (String className : restrictionsClasses) {
             try {
                 Class<?> uxClass = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
                 if (uxClass == null) continue;
-                XposedHelpers.findAndHookMethod(uxClass, "isRequiresDistractionOptimization", XC_MethodReplacement.returnConstant(false));
-                XposedHelpers.findAndHookMethod(uxClass, "getActiveRestrictions", XC_MethodReplacement.returnConstant(0));
-                XposedHelpers.findAndHookMethod(uxClass, "getMaxCumulativeContentItems", XC_MethodReplacement.returnConstant(Integer.MAX_VALUE));
-                XposedHelpers.findAndHookMethod(uxClass, "getMaxRestrictedStringLength", XC_MethodReplacement.returnConstant(Integer.MAX_VALUE));
+
+                hookMethodsContainingName(uxClass, "isRequiresDistractionOptimization", XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(uxClass, "isDistractionOptimizationRequired", XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(uxClass, "isRestricted", XC_MethodReplacement.returnConstant(false));
+                hookMethodsByName(uxClass, new String[]{"getActiveRestrictions"}, XC_MethodReplacement.returnConstant(0));
+                hookMethodsByName(uxClass, new String[]{"getMaxCumulativeContentItems", "getMaxRestrictedStringLength"}, XC_MethodReplacement.returnConstant(Integer.MAX_VALUE));
             } catch (Throwable t) {
                 XposedBridge.log("OpenIPTV: hook " + className + " error: " + t.getMessage());
             }
@@ -176,35 +218,40 @@ public class LSPosedHook implements IXposedHookLoadPackage {
 
     /** 3. Подмена датчиков: машина всегда на парковке (PARKED), скорость 0.0 */
     private void hookSpeedAndDrivingState(XC_LoadPackage.LoadPackageParam lpparam) {
-        try {
-            String[] speedClasses = new String[]{
-                    "com.google.android.gearhead.sdk.speed.SpeedInfo",
-                    "com.google.android.gms.car.speed.SpeedInfo"
-            };
-            for (String className : speedClasses) {
+        String[] speedClasses = new String[]{
+                "com.google.android.gearhead.sdk.speed.SpeedInfo",
+                "com.google.android.gms.car.speed.SpeedInfo",
+                "com.google.android.apps.auto.sdk.speed.SpeedInfo"
+        };
+        for (String className : speedClasses) {
+            try {
                 Class<?> speedClass = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
                 if (speedClass == null) continue;
-                XposedHelpers.findAndHookMethod(speedClass, "getSpeedKph", XC_MethodReplacement.returnConstant(0.0f));
-                XposedHelpers.findAndHookMethod(speedClass, "isParked", XC_MethodReplacement.returnConstant(true));
-            }
+                hookMethodsByName(speedClass, new String[]{"getSpeedKph", "getSpeedMps", "getSpeed"}, XC_MethodReplacement.returnConstant(0.0f));
+                hookMethodsByName(speedClass, new String[]{"isParked", "isCarParked"}, XC_MethodReplacement.returnConstant(true));
+            } catch (Throwable ignored) {}
+        }
 
-            String[] carDrivingManagerClasses = new String[]{
-                    "com.google.android.gms.car.CarDrivingStateManager",
-                    "android.car.drivingstate.CarDrivingStateManager"
-            };
-            for (String className : carDrivingManagerClasses) {
+        String[] carDrivingManagerClasses = new String[]{
+                "com.google.android.gms.car.CarDrivingStateManager",
+                "android.car.drivingstate.CarDrivingStateManager",
+                "com.google.android.gearhead.sdk.drivingstate.CarDrivingStateManager",
+                "com.google.android.apps.auto.sdk.CarDrivingStateManager",
+                "com.google.android.apps.auto.components.drivingstate.DrivingStateManager",
+                "com.google.android.apps.auto.components.drivingstate.CarDrivingStateMonitor"
+        };
+        for (String className : carDrivingManagerClasses) {
+            try {
                 Class<?> managerClass = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
                 if (managerClass == null) continue;
                 // 1 = DRIVING_STATE_PARKED
-                XposedHelpers.findAndHookMethod(managerClass, "getDrivingState", XC_MethodReplacement.returnConstant(1));
-                XposedHelpers.findAndHookMethod(managerClass, "getCurrentCarDrivingState", XC_MethodReplacement.returnConstant(1));
-            }
-        } catch (Throwable t) {
-            XposedBridge.log("OpenIPTV: hook speed error: " + t.getMessage());
+                hookMethodsByName(managerClass, new String[]{"getDrivingState", "getCurrentCarDrivingState", "getCarDrivingState", "getDrivingStateForPackage"}, XC_MethodReplacement.returnConstant(1));
+                hookMethodsByName(managerClass, new String[]{"isParked", "isCarParked"}, XC_MethodReplacement.returnConstant(true));
+            } catch (Throwable ignored) {}
         }
     }
 
-    /** 4. Разрешение оптимизации отвлечений и белого списка пакетов для AA 18.0 */
+    /** 4. Разрешение оптимизации отвлечений и белого списка пакетов для AA 18.x */
     private void hookPackageManager(XC_LoadPackage.LoadPackageParam lpparam) {
         String[] carPmClasses = new String[]{
                 "com.google.android.gms.car.CarPackageManager",
@@ -215,11 +262,12 @@ public class LSPosedHook implements IXposedHookLoadPackage {
             try {
                 Class<?> pmClass = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
                 if (pmClass == null) continue;
-                XposedHelpers.findAndHookMethod(pmClass, "isActivityDistractionOptimized", String.class, String.class, XC_MethodReplacement.returnConstant(true));
-                XposedHelpers.findAndHookMethod(pmClass, "isPackageDistractionOptimized", String.class, XC_MethodReplacement.returnConstant(true));
-                XposedHelpers.findAndHookMethod(pmClass, "isActivityAllowed", String.class, String.class, XC_MethodReplacement.returnConstant(true));
-                XposedHelpers.findAndHookMethod(pmClass, "isPackageAllowed", String.class, XC_MethodReplacement.returnConstant(true));
-                XposedHelpers.findAndHookMethod(pmClass, "isAllowed", String.class, XC_MethodReplacement.returnConstant(true));
+
+                hookMethodsContainingName(pmClass, "isActivityDistractionOptimized", XC_MethodReplacement.returnConstant(true));
+                hookMethodsContainingName(pmClass, "isPackageDistractionOptimized", XC_MethodReplacement.returnConstant(true));
+                hookMethodsContainingName(pmClass, "isActivityAllowed", XC_MethodReplacement.returnConstant(true));
+                hookMethodsContainingName(pmClass, "isPackageAllowed", XC_MethodReplacement.returnConstant(true));
+                hookMethodsContainingName(pmClass, "isAllowed", XC_MethodReplacement.returnConstant(true));
             } catch (Throwable ignored) {}
         }
 
@@ -229,7 +277,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                     lpparam.classLoader
             );
             if (carActivityClass != null) {
-                XposedHelpers.findAndHookMethod(carActivityClass, "isDistractionOptimized", XC_MethodReplacement.returnConstant(true));
+                hookMethodsByName(carActivityClass, new String[]{"isDistractionOptimized"}, XC_MethodReplacement.returnConstant(true));
             }
         } catch (Throwable ignored) {}
     }
@@ -244,7 +292,9 @@ public class LSPosedHook implements IXposedHookLoadPackage {
             try {
                 Class<?> flagClass = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
                 if (flagClass == null) continue;
-                XposedHelpers.findAndHookMethod(flagClass, "isDistractionOptimizationRequired", XC_MethodReplacement.returnConstant(false));
+
+                hookMethodsContainingName(flagClass, "isDistractionOptimizationRequired", XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(flagClass, "isParkedOnly", XC_MethodReplacement.returnConstant(false));
             } catch (Throwable ignored) {}
         }
     }
@@ -296,6 +346,15 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                                                     | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                                                     | android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                                     );
+
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                        android.view.WindowManager.LayoutParams lp = win.getAttributes();
+                                        if (lp != null) {
+                                            lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                                            win.setAttributes(lp);
+                                        }
+                                    }
+
                                     int fullScreenFlags = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                                             | android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                                             | android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -340,6 +399,7 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                 "com.google.android.apps.auto.components.systemui.statusbar.StatusBarController",
                 "com.google.android.apps.auto.components.systemui.statusbar.CarStatusBar",
                 "com.google.android.apps.auto.components.systemui.statusbar.StatusBarView",
+                "com.google.android.apps.auto.components.systemui.statusbar.StatusBarManager",
                 "com.google.android.apps.auto.components.systemui.header.HeaderController",
                 "com.google.android.apps.auto.components.systemui.view.HeaderView",
                 "com.google.android.apps.auto.carapphost.apphost.AppHostHeader",
@@ -351,17 +411,53 @@ public class LSPosedHook implements IXposedHookLoadPackage {
                 Class<?> clazz = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
                 if (clazz == null) continue;
 
-                XposedHelpers.findAndHookMethod(clazz, "isRailVisible", XC_MethodReplacement.returnConstant(false));
-                XposedHelpers.findAndHookMethod(clazz, "getRailWidth", XC_MethodReplacement.returnConstant(0));
-                XposedHelpers.findAndHookMethod(clazz, "getRailHeight", XC_MethodReplacement.returnConstant(0));
-                XposedHelpers.findAndHookMethod(clazz, "isCoolwalkEnabled", XC_MethodReplacement.returnConstant(false));
-                XposedHelpers.findAndHookMethod(clazz, "isSplitScreenSupported", XC_MethodReplacement.returnConstant(false));
-                XposedHelpers.findAndHookMethod(clazz, "getInsets", XC_MethodReplacement.returnConstant(new android.graphics.Rect(0, 0, 0, 0)));
-                XposedHelpers.findAndHookMethod(clazz, "isStatusBarVisible", XC_MethodReplacement.returnConstant(false));
-                XposedHelpers.findAndHookMethod(clazz, "isHeaderVisible", XC_MethodReplacement.returnConstant(false));
-                XposedHelpers.findAndHookMethod(clazz, "getStatusBarHeight", XC_MethodReplacement.returnConstant(0));
-                XposedHelpers.findAndHookMethod(clazz, "getHeaderHeight", XC_MethodReplacement.returnConstant(0));
-                XposedHelpers.findAndHookMethod(clazz, "getTopInset", XC_MethodReplacement.returnConstant(0));
+                hookMethodsContainingName(clazz, "Visible", XC_MethodReplacement.returnConstant(false));
+                hookMethodsByName(clazz, new String[]{"isCoolwalkEnabled", "isSplitScreenSupported"}, XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(clazz, "Width", XC_MethodReplacement.returnConstant(0));
+                hookMethodsContainingName(clazz, "Height", XC_MethodReplacement.returnConstant(0));
+                hookMethodsContainingName(clazz, "TopInset", XC_MethodReplacement.returnConstant(0));
+                hookMethodsContainingName(clazz, "BottomInset", XC_MethodReplacement.returnConstant(0));
+                hookMethodsContainingName(clazz, "LeftInset", XC_MethodReplacement.returnConstant(0));
+                hookMethodsContainingName(clazz, "RightInset", XC_MethodReplacement.returnConstant(0));
+                hookMethodsContainingName(clazz, "Insets", XC_MethodReplacement.returnConstant(new android.graphics.Rect(0, 0, 0, 0)));
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    /** 8. Полное отключение проверки режима парковки (ParkedPolicy / ParkedOnly) для всех версий Android Auto */
+    private void hookParkedPolicies(XC_LoadPackage.LoadPackageParam lpparam) {
+        String[] parkedPolicyClasses = new String[]{
+                "com.google.android.apps.auto.components.policy.ParkedPolicy",
+                "com.google.android.apps.auto.components.policy.ParkedOnlyPolicy",
+                "com.google.android.apps.auto.components.policy.DrivingPolicy",
+                "com.google.android.apps.auto.components.policy.AppPolicyManager",
+                "com.google.android.apps.auto.components.appcompanion.ParkedAppPolicy",
+                "com.google.android.apps.auto.components.appcompanion.AppCompanionPolicy",
+                "com.google.android.apps.auto.components.systemui.policy.ParkedAppController",
+                "com.google.android.gearhead.car.policy.ParkedAppPolicy",
+                "com.google.android.gearhead.car.policy.CarParkedPolicy",
+                "com.google.android.gearhead.car.policy.AppPolicy",
+                "com.google.android.apps.auto.components.content.policy.ContentPolicyManager",
+                "com.google.android.apps.auto.components.parked.ParkedOnlyAppManager",
+                "com.google.android.apps.auto.components.parked.ParkedAppManager",
+                "com.google.android.apps.auto.carapphost.apphost.AppHostPolicy"
+        };
+
+        for (String className : parkedPolicyClasses) {
+            try {
+                Class<?> clazz = XposedHelpers.findClassIfExists(className, lpparam.classLoader);
+                if (clazz == null) continue;
+
+                // Перехват всех вариаций методов блокировки для приложения/пакета в движении
+                hookMethodsContainingName(clazz, "isParkedOnly", XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(clazz, "isParkedRequired", XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(clazz, "shouldBlock", XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(clazz, "isBlocked", XC_MethodReplacement.returnConstant(false));
+                hookMethodsContainingName(clazz, "shouldDisable", XC_MethodReplacement.returnConstant(false));
+
+                hookMethodsContainingName(clazz, "isParked", XC_MethodReplacement.returnConstant(true));
+                hookMethodsContainingName(clazz, "isAllowedWhileDriving", XC_MethodReplacement.returnConstant(true));
+                hookMethodsContainingName(clazz, "isAllowedInMotion", XC_MethodReplacement.returnConstant(true));
             } catch (Throwable ignored) {}
         }
     }

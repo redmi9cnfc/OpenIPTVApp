@@ -15,6 +15,7 @@ import com.kraftplay.openiptv.model.isKitTvPlaylist
 import com.kraftplay.openiptv.util.EpgMatcher
 import com.kraftplay.openiptv.parser.M3uParser
 import com.kraftplay.openiptv.parser.XmlTvParser
+import com.kraftplay.openiptv.ui.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -220,6 +221,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val fontSize = MutableStateFlow(prefs.getFloat("font_size", 14f))
     val showClock = MutableStateFlow(prefs.getBoolean("show_clock", true))
     val clockPosition = MutableStateFlow(prefs.getString("clock_position", "Top right") ?: "Top right")
+    val topBarPosition = MutableStateFlow(prefs.getString("top_bar_position", "Top") ?: "Top")
     val language = MutableStateFlow(prefs.getString("language", if (Locale.getDefault().language == "ru") "ru" else "en") ?: if (Locale.getDefault().language == "ru") "ru" else "en")
     val hidePlaylistUrl = MutableStateFlow(prefs.getBoolean("hide_playlist_url", true))
     val lastSettingsPage = MutableStateFlow(prefs.getString("last_settings_page", "") ?: "")
@@ -502,7 +504,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     var addedAny = false
                     parseResult.epgUrls.forEach { epgUrl ->
                         if (currentSources.none { it.url == epgUrl }) {
-                            currentSources.add(EpgSource(UUID.randomUUID().toString(), "Плейлист EPG", epgUrl, enabled = true))
+                            currentSources.add(EpgSource(UUID.randomUUID().toString(), tr("Плейлист EPG"), epgUrl, enabled = true))
                             addedAny = true
                         }
                     }
@@ -817,7 +819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             .build()
                         client.newCall(request).execute().use { response ->
                             if (!response.isSuccessful) {
-                                throw java.io.IOException("Сервер вернул HTTP ${response.code}")
+                                throw java.io.IOException(tr("Сервер вернул HTTP {0}", response.code))
                             }
                             val body = response.body ?: throw java.io.IOException("The server returned an empty response")
                             body.bytes()
@@ -851,7 +853,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     var addedAny = false
                     parseResult.epgUrls.forEach { epgUrl ->
                         if (currentSources.none { it.url == epgUrl }) {
-                            currentSources.add(EpgSource(UUID.randomUUID().toString(), "Плейлист EPG", epgUrl, enabled = true))
+                            currentSources.add(EpgSource(UUID.randomUUID().toString(), tr("Плейлист EPG"), epgUrl, enabled = true))
                             addedAny = true
                         }
                     }
@@ -1382,6 +1384,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "last_channel_url" -> lastChannelUrl.value = value
                     "back_behavior" -> backBehavior.value = value
                     "clock_position" -> clockPosition.value = value
+                    "top_bar_position" -> topBarPosition.value = value
                     "buffering_level" -> bufferingLevel.value = value
                     "group_sort_order" -> groupSortOrder.value = value
                     "resolution_format" -> resolutionFormat.value = value

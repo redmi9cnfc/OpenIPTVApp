@@ -25,6 +25,10 @@ class CompanionBridgeService : Service() {
         override fun dispatchScroll(currentX: Float, currentY: Float) {
             OpenIptvCompanionBridge.dispatchScroll(currentX, currentY)
         }
+
+        override fun dispatchTouchEvent(action: Int, x: Float, y: Float, eventTime: Long) {
+            OpenIptvCompanionBridge.dispatchTouchEvent(action, x, y, eventTime)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder {

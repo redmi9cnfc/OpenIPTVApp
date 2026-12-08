@@ -44,6 +44,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kraftplay.openiptv.R
@@ -100,6 +102,7 @@ fun SettingsScreen(
     val fontSize by viewModel.fontSize.collectAsState()
     val showClock by viewModel.showClock.collectAsState()
     val clockPosition by viewModel.clockPosition.collectAsState()
+    val topBarPosition by viewModel.topBarPosition.collectAsState()
     val language by viewModel.language.collectAsState()
     val hidePlaylistUrl by viewModel.hidePlaylistUrl.collectAsState()
     val listSize by viewModel.listSize.collectAsState()
@@ -273,2019 +276,2036 @@ fun SettingsScreen(
                     val fileName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "playlist.m3u"
                     viewModel.importPlaylistFile(uri, fileName)
-                    Toast.makeText(context, tr("Импорт плейлиста: $fileName"), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, tr("Импорт плейлиста: {0}", fileName), Toast.LENGTH_SHORT).show()
                 }
             }
         }
     } else null
 
-    CompositionLocalProvider(LocalUiStyle provides uiStyle) {
-        StyledBackground(uiStyle = uiStyle) {
-            Scaffold(
-            containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        if (activePage != null) tr(activePage!!.title) else tr("Настройки"),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            if (searchQuery.isNotEmpty()) searchQuery = ""
-                            else if (activePage != null) activePage = null
-                            else onBack()
-                        }
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = tr("Назад")
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
+    val settingsBarHorizontal: @Composable () -> Unit = {
+        TopAppBar(
+            title = {
+                Text(
+                    if (activePage != null) tr(activePage!!.title) else tr("Настройки"),
+                    fontWeight = FontWeight.Bold
                 )
+            },
+            navigationIcon = {
+                IconButton(
+                    onClick = {
+                        if (searchQuery.isNotEmpty()) searchQuery = ""
+                        else if (activePage != null) activePage = null
+                        else onBack()
+                    }
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = tr("Назад")
+                    )
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent
             )
-        }
-    ) { paddingValues ->
-        Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
+        )
+    }
+
+    val settingsBarVertical: @Composable () -> Unit = {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(78.dp)
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
+                    .fillMaxHeight()
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-            // Top Search Input
-            SettingsSearch(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it }
-            )
-
-            if (searchQuery.isNotBlank()) {
-                // Deep Search Results View
-                val q = searchQuery.trim().lowercase()
-                val allSearchItems = remember {
-                    listOf(
-                        SearchSettingItem("Язык интерфейса", "Выбор языка приложения (Русский / English)", "Внешний вид", SettingsPage.APPEARANCE, "language lang"),
-                        SearchSettingItem("Стиль UI", "Material You 3 / Liquid Glass оформление", "Внешний вид", SettingsPage.APPEARANCE, "style ui theme"),
-                        SearchSettingItem("Форма значков Material You 3", "Печенька, Клевер, Вспышка, Волна, Звезда, Ромб...", "Внешний вид", SettingsPage.APPEARANCE, "badge shape icon"),
-                        SearchSettingItem("Тема оформления", "Светлая, Тёмная, AMOLED, Хеллоуин, Зима", "Внешний вид", SettingsPage.APPEARANCE, "theme color dark light"),
-                        SearchSettingItem("Цвет акцента", "Синий, Зеленый, Красный, Фиолетовый, Оранжевый, Розовый, Бирюзовый", "Внешний вид", SettingsPage.APPEARANCE, "accent color"),
-                        SearchSettingItem("Цвет панелей и карточек", "Фоновый оттенок панелей: Авто, Синий, Графит, Фиолетовый, Полуночный, Изумрудный", "Внешний вид", SettingsPage.APPEARANCE, "panel color background"),
-                        SearchSettingItem("Цвет бейджиков", "Оттенок значков и иконок разделов", "Внешний вид", SettingsPage.APPEARANCE, "badge color icon"),
-                        SearchSettingItem("Анимация поворота значков", "Поворот геометрической формы значка при фокусе", "Внешний вид", SettingsPage.APPEARANCE, "rotation animation icon"),
-                        SearchSettingItem("Выразительное свечение", "Мягкая подсветка фокуса карточек", "Внешний вид", SettingsPage.APPEARANCE, "glow expressive focus"),
-                        SearchSettingItem("Анимированный фон", "Живое плавающее градиентное свечение", "Внешний вид", SettingsPage.APPEARANCE, "ambient canvas bg"),
-                        SearchSettingItem("Стиль списка каналов", "Компактный, стандартный, плитка, сетка", "Внешний вид", SettingsPage.APPEARANCE, "list size grid card"),
-                        SearchSettingItem("Размер шрифта", "Размер текста каналов и меню", "Внешний вид", SettingsPage.APPEARANCE, "font size text"),
-                        SearchSettingItem("Номера каналов", "Отображать порядковые номера рядом с названием", "Внешний вид", SettingsPage.APPEARANCE, "channel numbers number"),
-                        SearchSettingItem("Показывать часы", "Индикатор времени на экране", "Внешний вид", SettingsPage.APPEARANCE, "clock time show"),
-                        SearchSettingItem("Положение часов", "Сверху слева, Сверху справа, Снизу слева, Снизу справа, Спрятать", "Внешний вид", SettingsPage.APPEARANCE, "clock position place hide"),
-                        SearchSettingItem("Соотношение сторон", "По умолчанию, Заполнить, Растянуть, 16:9, 4:3", "Плеер", SettingsPage.PLAYER, "aspect ratio player 16:9"),
-                        SearchSettingItem("Аппаратное декодирование", "Auto, Hardware, Software декодер", "Плеер", SettingsPage.PLAYER, "hardware decoder exoplayer"),
-                        SearchSettingItem("Уровень буферизации", "Низкий, Средний, Высокий буфер", "Плеер", SettingsPage.PLAYER, "buffer stream network"),
-                        SearchSettingItem("Информация о потоке", "Источник, разрешение, FPS, кодеки, битрейт", "Плеер", SettingsPage.PLAYER, "info resolution fps codec bitrate"),
-                        SearchSettingItem("Автозапуск последнего канала", "Включать эфир при входе в приложение", "Плеер", SettingsPage.PLAYER, "autostart last channel"),
-                        SearchSettingItem("Таймер сна", "Автоотключение через 15, 30, 60, 90 минут", "Плеер", SettingsPage.PLAYER, "sleep timer auto off"),
-                        SearchSettingItem("Режим архива (Catchup)", "Auto, Flussonic, Shift, Append", "Категории", SettingsPage.CATEGORIES, "catchup archive epg"),
-                        SearchSettingItem("Сортировка категорий", "По умолчанию, Алфавит, Сначала популярные", "Категории", SettingsPage.CATEGORIES, "group category sort order"),
-                        SearchSettingItem("Скрывать ссылку плейлиста", "Скрыть URL у плейлиста в шапке главного экрана", "Навигация", SettingsPage.NAVIGATION, "hide url playlist link"),
-                        SearchSettingItem("Поведение кнопки Назад", "Выход из приложения, открытие списка категорий", "Навигация", SettingsPage.NAVIGATION, "back button exit behavior"),
-                        SearchSettingItem("Жесты свайпа громкости", "Управление громкостью свайпом по экрану", "Навигация", SettingsPage.NAVIGATION, "volume gesture swipe"),
-                        SearchSettingItem("Wi-Fi Передача и бэкап", "Передача данных, паролей и настроек по локальной сети Wi-Fi", "Резервное копирование", SettingsPage.BACKUP, "wifi transfer backup sync passwords"),
-                        SearchSettingItem("Резервное копирование и экспорт", "Сохранение и импорт настроек плейлистов", "Резервное копирование", SettingsPage.BACKUP, "backup export import json"),
-                        SearchSettingItem("Проверить обновления", "Загрузка и установка свежих выпусков KitTV", "О приложении", SettingsPage.ABOUT, "update check github version release"),
-                        SearchSettingItem("Плейлисты и EPG", "Управление источниками M3U и телепрограммой", "Плейлисты", SettingsPage.PLAYLISTS, "playlist m3u epg list")
+                IconButton(
+                    onClick = {
+                        if (searchQuery.isNotEmpty()) searchQuery = ""
+                        else if (activePage != null) activePage = null
+                        else onBack()
+                    },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = tr("Назад"),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                val matchedItems = remember(q) {
-                    allSearchItems.filter { item ->
-                        item.title.lowercase().contains(q) ||
-                        item.subtitle.lowercase().contains(q) ||
-                        item.keywords.lowercase().contains(q) ||
-                        item.pageName.lowercase().contains(q)
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item {
-                        Text(
-                            tr("Найдено результатов ({0}) для «{1}»", matchedItems.size, searchQuery),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                    }
-
-                    if (matchedItems.isEmpty()) {
-                        item {
-                            Text(
-                                tr("Ничего не найдено по вашему запросу."),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp)
-                            )
-                        }
-                    } else {
-                        items(matchedItems, key = { it.title }) { item ->
-                            ActionItem(
-                                icon = when (item.targetPage) {
-                                    SettingsPage.PLAYLISTS -> Icons.Rounded.ListAlt
-                                    SettingsPage.APPEARANCE -> Icons.Rounded.Palette
-                                    SettingsPage.PLAYER -> Icons.Rounded.PlayCircle
-                                    SettingsPage.WHEEL -> Icons.Rounded.DirectionsCar
-                                    SettingsPage.CATEGORIES -> Icons.Rounded.Category
-                                    SettingsPage.NAVIGATION -> Icons.Rounded.Navigation
-                                    SettingsPage.BACKUP -> Icons.Rounded.Backup
-                                    SettingsPage.ABOUT -> Icons.Rounded.Info
-                                },
-                                title = item.title,
-                                subtitle = "${item.subtitle} • ${item.pageName}",
-                                onClick = {
-                                    activePage = item.targetPage
-                                    viewModel.updateSetting("last_settings_page", item.targetPage.name)
-                                    searchQuery = ""
-                                },
-                                shapeName = badgeShape,
-                                badgeColorName = badgeColor,
-                                rotationEnabled = iconRotationEnabled
-                            )
-                        }
-                    }
-                }
-            } else if (activePage == null) {
-                // Main Category Grid Overview View
-                LazyColumn(
-                    state = mainListState,
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    item {
-                        val ready = playlists.any { it.enabled }
-                        HeroCard(
-                            ready = ready,
-                            title = if (ready) "Всё готово" else "Почти готово",
-                            subtitle = if (ready) "Отличная работа! Все службы настроены и готовы к работе."
-                            else "Настройте плейлисты или EPG для полноценной работы.",
-                            stats = listOf(
-                                "Плейлисты" to "${playlists.count { it.enabled }}",
-                                "EPG" to "${epgSources.count { it.enabled }}",
-                                tr("Версия") to "6.1",
-                                "Тема" to themeMode
-                            ),
-                            badgeShape = badgeShape,
-                            badgeColorName = badgeColor,
-                            rotationEnabled = iconRotationEnabled,
-                            uiStyle = uiStyle
-                        )
-                    }
-
-                    item {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            tr("Категории настроек"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
-
-                    items(SettingsPage.entries.toTypedArray()) { page ->
-                        CategoryTile(
-                            icon = page.icon,
-                            title = page.title,
-                            subtitle = page.subtitle,
-                            badgeCount = when (page) {
-                                SettingsPage.PLAYLISTS -> playlists.size
-                                SettingsPage.CATEGORIES -> categories.size
-                                else -> 0
-                            },
-                            onClick = {
-                                activePage = page
-                                viewModel.updateSetting("last_settings_page", page.name)
-                            },
-                            shapeName = badgeShape,
-                            badgeColorName = badgeColor,
-                            rotationEnabled = iconRotationEnabled,
-                            uiStyle = uiStyle
-                        )
-                    }
-                }
-            } else {
-                // Detail Page View
-                val page = activePage
-                if (page != null) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        when (page) {
-                            SettingsPage.PLAYLISTS -> {
-                                item {
-                                    SettingsSection(
-                                        title = "Плейлисты",
-                                        subtitle = "Управление списком IPTV провайдеров"
-                                    ) {
-                                        playlists.forEach { playlist ->
-                                            val displayUrl = if (hidePlaylistUrl || com.kraftplay.openiptv.model.isKitTvPlaylist(playlist.name, playlist.url, playlist.id)) "" else playlist.url
-                                            PlaylistCard(
-                                                name = playlist.name,
-                                                url = displayUrl,
-                                                selected = playlist.isSelected,
-                                                channelCount = playlist.channelCount,
-                                                enabled = playlist.enabled,
-                                                hasPassword = !playlist.password.isNullOrBlank(),
-                                                onSelect = {
-                                                    if (!playlist.enabled) {
-                                                        Toast.makeText(context, context.getString(R.string.playlist_disabled), Toast.LENGTH_SHORT).show()
-                                                    } else if (!playlist.password.isNullOrBlank()) {
-                                                        showPasswordPrompt = playlist
-                                                        inputPass = ""
-                                                        passError = false
-                                                    } else {
-                                                        viewModel.selectPlaylist(playlist.id)
-                                                    }
-                                                },
-                                                onSettings = { editingPlaylist = playlist },
-                                                onDelete = { viewModel.deletePlaylist(playlist.id) },
-                                                badgeShape = badgeShape,
-                                                badgeColor = badgeColor,
-                                                iconRotationEnabled = iconRotationEnabled
-                                            )
-                                        }
-
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
-                                                onClick = { showAddPlaylistDialog = true; tempName = ""; tempUrl = "" },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(20.dp)
-                                            ) {
-                                                Icon(Icons.Default.Add, contentDescription = null)
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(tr("Добавить M3U"))
-                                            }
-                                            Button(
-                                                onClick = { showAddXtreamDialog = true; xtreamName = ""; xtreamServer = ""; xtreamUser = ""; xtreamPass = ""; xtreamOutput = "ts" },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(20.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
-                                            ) {
-                                                Icon(Icons.Default.Dns, contentDescription = null)
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(tr("Добавить Xtream"))
-                                            }
-                                            OutlinedButton(
-                                                onClick = { playlists.firstOrNull { it.isSelected && it.enabled }?.let { viewModel.loadPlaylist(it.url) } },
-                                                shape = RoundedCornerShape(20.dp)
-                                            ) {
-                                                Icon(Icons.Default.Refresh, contentDescription = null)
-                                            }
-                                        }
-
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedButton(
-                                                onClick = { showWifiDeviceTransfer = true },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(20.dp)
-                                            ) {
-                                                Icon(Icons.Default.Wifi, contentDescription = null)
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(tr("Передача по Wi-Fi"))
-                                            }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    if (playlistFilePicker != null) {
-                                                        runCatching { playlistFilePicker.launch(arrayOf("*/*")) }
-                                                    }
-                                                },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(20.dp)
-                                            ) {
-                                                Icon(Icons.Default.Upload, contentDescription = null)
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(tr("Импорт из файла"))
-                                            }
-                                        }
-                                    }
-                                }
-
-                                item {
-                                    val formattedEpgStatus = when {
-                                        epgStatus == "LOADING" -> context.getString(R.string.epg_loading_status)
-                                        epgStatus == "CLEARING" -> context.getString(R.string.epg_clearing)
-                                        epgStatus == "CLEARED" -> context.getString(R.string.epg_cleared)
-                                        epgStatus == "EPG_UPDATED" -> context.getString(R.string.epg_updated)
-                                        epgStatus.startsWith("LOADED:") -> {
-                                            val parts = epgStatus.split(":")
-                                            val count = parts.getOrNull(1)?.toIntOrNull() ?: 0
-                                            val pct = parts.getOrNull(2) ?: "100%"
-                                            context.getString(R.string.epg_programs_loaded, count, pct)
-                                        }
-                                        else -> epgStatus
-                                    }
-
-                                    SettingsSection(
-                                        title = "Источники EPG (Телепрограмма)",
-                                        subtitle = formattedEpgStatus.ifBlank { "Синхронизация программ телепередач" }
-                                    ) {
-                                        epgSources.forEach { source ->
-                                            EpgCard(
-                                                name = source.name,
-                                                url = source.url,
-                                                enabled = source.enabled,
-                                                hasPassword = !source.password.isNullOrBlank(),
-                                                onSettings = { editingEpgSource = source },
-                                                onDelete = { viewModel.deleteEpgSource(source.id) },
-                                                badgeShape = badgeShape,
-                                                badgeColor = badgeColor,
-                                                iconRotationEnabled = iconRotationEnabled
-                                            )
-                                        }
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Update,
-                                            title = "Автообновление EPG",
-                                            subtitle = "Периодичность проверки телепрограммы",
-                                            options = listOf(
-                                                "On launch" to "При запуске",
-                                                "12 hours" to "Каждые 12 часов",
-                                                "24 hours" to "Каждые 24 часа",
-                                                "2 days" to "Каждые 2 дня",
-                                                "3 days" to "Каждые 3 дня",
-                                                "Off" to "Выключено"
-                                            ),
-                                            selected = epgUpdateInterval,
-                                            onSelect = { viewModel.updateSetting("epg_update_interval", it) },
-                                            shapeName = badgeShape,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        val epgOffsetVal by viewModel.epgTimeOffsetHours.collectAsState()
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Schedule,
-                                            title = "Смещение времени EPG (Часы)",
-                                            subtitle = "Корректировка времени телепрограммы (+/- часы)",
-                                            options = listOf(
-                                                "-6" to "-6 ч",
-                                                "-3" to "-3 ч",
-                                                "-2" to "-2 ч",
-                                                "-1" to "-1 ч",
-                                                "0" to "0 ч (Авто)",
-                                                "1" to "+1 ч",
-                                                "2" to "+2 ч",
-                                                "3" to "+3 ч",
-                                                "6" to "+6 ч"
-                                            ),
-                                            selected = epgOffsetVal.toString(),
-                                            onSelect = { viewModel.updateSetting("epg_time_offset_hours", it.toIntOrNull() ?: 0) },
-                                            shapeName = badgeShape,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
-                                                onClick = { showAddEpgDialog = true; tempName = ""; tempUrl = "" },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(20.dp)
-                                            ) {
-                                                Icon(Icons.Default.Add, contentDescription = null)
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(tr("Добавить EPG"))
-                                            }
-                                            OutlinedButton(
-                                                onClick = { viewModel.refreshAllEpg(force = true) },
-                                                shape = RoundedCornerShape(20.dp),
-                                                enabled = !isEpgLoading
-                                            ) {
-                                                Icon(Icons.Default.Refresh, contentDescription = null)
-                                            }
-                                        }
-
-                                        Spacer(Modifier.height(4.dp))
-                                        val sizeText = String.format(java.util.Locale.US, "%.1f MB", epgDbSize)
-                                        OutlinedButton(
-                                            onClick = { viewModel.clearAllEpg() },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(20.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.error
-                                            )
-                                        ) {
-                                            Icon(Icons.Default.Delete, contentDescription = null)
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(tr("Очистить EPG кэш ({0})", sizeText))
-                                        }
-                                    }
-                                }
-                            }
-
-                            SettingsPage.APPEARANCE -> {
-                                item {
-                                    SettingsSection(title = "Язык и дизайн") {
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Language,
-                                            title = "Язык приложения",
-                                            subtitle = "Выберите язык отображения интерфейса",
-                                            options = listOf(
-                                                "system" to "Как в системе",
-                                                "ru" to "Русский",
-                                                "en" to "English"
-                                            ),
-                                            selected = language,
-                                            onSelect = { viewModel.updateSetting("language", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled,
-                                            uiStyle = uiStyle
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Style,
-                                            title = "Стиль UI",
-                                            subtitle = "Оформление поверхностей и карточек",
-                                            options = listOf(
-                                                "Material3" to "Material You 3",
-                                                "LiquidGlass" to "Liquid Glass"
-                                            ),
-                                            selected = uiStyle,
-                                            onSelect = { viewModel.updateSetting("ui_style", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled,
-                                            uiStyle = uiStyle
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Category,
-                                            title = "Форма значков Material You 3",
-                                            subtitle = "Форма фонового геометрического значка рядом с названием",
-                                            options = listOf(
-                                                "Cookie" to "Печенька",
-                                                "Clover" to "Клевер",
-                                                "Burst" to "Вспышка",
-                                                "Scallop" to "Волна",
-                                                "Sunny" to "Солнце",
-                                                "Star" to "Звезда",
-                                                "Pill" to "Капсула",
-                                                "Teardrop" to "Капля",
-                                                "Pentagon" to "Пятиугольник",
-                                                "Hexagon" to "Шестиугольник",
-                                                "Octagon" to "Восьмиугольник",
-                                                "Circle" to "Круг",
-                                                "Square" to "Квадрат",
-                                                "Diamond" to "Ромб"
-                                            ),
-                                            selected = badgeShape,
-                                            onSelect = { viewModel.updateSetting("badge_shape", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Palette,
-                                            title = "Тема",
-                                            subtitle = "Цветовая палитра приложения",
-                                            options = listOf(
-                                                "Light" to "Светлая",
-                                                "Dark" to "Тёмная",
-                                                "AMOLED" to "AMOLED",
-                                                "Halloween" to "Хеллоуин",
-                                                "Winter" to "Зима"
-                                            ),
-                                            selected = themeMode,
-                                            onSelect = { viewModel.updateSetting("theme_mode", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.ColorLens,
-                                            title = "Цвет акцента",
-                                            subtitle = "Основной акцентный цвет кнопок и переключателей",
-                                            options = listOf(
-                                                "Blue" to "Синий",
-                                                "Green" to "Зеленый",
-                                                "Red" to "Красный",
-                                                "Purple" to "Фиолетовый",
-                                                "Orange" to "Оранжевый",
-                                                "Pink" to "Розовый",
-                                                "Cyan" to "Бирюзовый"
-                                            ),
-                                            selected = accentColor,
-                                            onSelect = { viewModel.updateSetting("accent_color", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Palette,
-                                            title = "Цвет панелей и карточек",
-                                            subtitle = "Фоновый оттенок информационных карточек и диалогов",
-                                            options = listOf(
-                                                "Auto" to "Авто",
-                                                "Dark Blue" to "Синий",
-                                                "Graphite" to "Графит",
-                                                "Deep Purple" to "Фиолетовый",
-                                                "Midnight" to "Полуночный",
-                                                "Emerald" to "Изумрудный"
-                                            ),
-                                            selected = panelColor,
-                                            onSelect = { viewModel.updateSetting("panel_color", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Badge,
-                                            title = "Цвет бейджиков",
-                                            subtitle = "Оттенок крутящихся значков и иконок разделов",
-                                            options = listOf(
-                                                "Purple" to "Фиолетовый",
-                                                "Cyan" to "Бирюзовый",
-                                                "Gold" to "Золотой",
-                                                "Lime" to "Лаймовый",
-                                                "Orange" to "Оранжевый",
-                                                "Pink" to "Розовый",
-                                                "Red" to "Красный",
-                                                "Blue" to "Синий",
-                                                "Green" to "Зеленый"
-                                            ),
-                                            selected = badgeColor,
-                                            onSelect = { viewModel.updateSetting("badge_color", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSection(title = "Анимация и эффекты Material You 3") {
-                                        ToggleItem(
-                                            icon = Icons.Rounded.ChangeCircle,
-                                            title = "Анимация поворота значков",
-                                            subtitle = "Красивое вращение геометрических значков при нажатии",
-                                            checked = iconRotationEnabled,
-                                            onCheckedChange = { viewModel.updateSetting("icon_rotation_enabled", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.AutoAwesome,
-                                            title = "Подсветка фокуса карточек",
-                                            subtitle = "Светящийся контур при нажатии или фокусе",
-                                            checked = expressiveGlow,
-                                            onCheckedChange = { viewModel.updateSetting("expressive_glow", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.BlurOn,
-                                            title = tr("Размытие при движении (Motion Blur)"),
-                                            subtitle = tr("Кинематографичный эффект размытия элементов при динамичной прокрутке"),
-                                            checked = motionBlur,
-                                            onCheckedChange = { viewModel.updateSetting("motion_blur", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.BlurOn,
-                                            title = "Анимированный фоновый свет",
-                                            subtitle = "Плавающие мягкие градиентные фигуры на фоне",
-                                            checked = ambientCanvas,
-                                            onCheckedChange = { viewModel.updateSetting("ambient_canvas", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        SliderItem(
-                                            icon = Icons.Rounded.RoundedCorner,
-                                            title = "Закругление карточек",
-                                            value = cardCornerRadius.toFloat(),
-                                            range = 8f..32f,
-                                            format = { "${it.toInt()} dp" },
-                                            onCommit = { viewModel.updateSetting("card_corner_radius", it.toInt()) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        SliderItem(
-                                            icon = Icons.Rounded.TouchApp,
-                                            title = "Сила отклика нажатия (Scale)",
-                                            value = springScale,
-                                            range = 1.00f..1.15f,
-                                            format = { String.format(Locale.US, "%.2fx", it) },
-                                            onCommit = { viewModel.updateSetting("spring_scale", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.LinearScale,
-                                            title = "Стиль прогресса EPG",
-                                            subtitle = "Внешний вид полосы текущей передачи",
-                                            options = listOf(
-                                                "Wavy" to "Волнистый",
-                                                "Glow" to "Светящийся",
-                                                "Solid" to "Сплошной"
-                                            ),
-                                            selected = epgProgressStyle,
-                                            onSelect = { viewModel.updateSetting("epg_progress_style", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Layers,
-                                            title = "Стиль стекла плеера",
-                                            subtitle = "Оформление инфопанели при просмотре",
-                                            options = listOf(
-                                                "Dark Glass" to "Тёмное стекло",
-                                                "OLED Black" to "AMOLED Черный",
-                                                "Transparent" to "Прозрачный"
-                                            ),
-                                            selected = playerGlassTint,
-                                            onSelect = { viewModel.updateSetting("player_glass_tint", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSection(title = "Списки и шрифты") {
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.GridView,
-                                            title = "Размер элементов списка",
-                                            subtitle = "Вариант отображения карточек каналов",
-                                            options = listOf(
-                                                "SimpleList" to "Простой список",
-                                                "CompactList" to "Компактный",
-                                                "SideBySide" to "Рядом",
-                                                "LargeCards" to "Большие карточки"
-                                            ),
-                                            selected = listSize,
-                                            onSelect = { viewModel.updateSetting("list_size", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        SliderItem(
-                                            icon = Icons.Rounded.FormatSize,
-                                            title = "Размер шрифта",
-                                            value = fontSize,
-                                            range = 10f..24f,
-                                            format = { "${it.toInt()} sp" },
-                                            onCommit = { viewModel.updateSetting("font_size", it.toInt()) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.FormatListNumbered,
-                                            title = "Показывать номера каналов",
-                                            subtitle = "Отображать порядковые номера каналов в списке",
-                                            checked = showChannelNumbers,
-                                            onCheckedChange = { viewModel.updateSetting("show_channel_numbers", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.Schedule,
-                                            title = "Показывать часы",
-                                            subtitle = "Отображать часы на панели плеера",
-                                            checked = showClock,
-                                            onCheckedChange = { viewModel.updateSetting("show_clock", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        if (showClock) {
-                                            ChoiceItem(
-                                                icon = Icons.Rounded.Place,
-                                                title = "Положение часов",
-                                                subtitle = "Угол экрана для индикатора времени",
-                                                options = listOf(
-                                                    "Top left" to "Сверху слева",
-                                                    "Top right" to "Сверху справа",
-                                                    "Bottom left" to "Снизу слева",
-                                                    "Bottom right" to "Снизу справа"
-                                                ),
-                                                selected = clockPosition,
-                                                onSelect = { viewModel.updateSetting("clock_position", it) },
-                                                shapeName = badgeShape,
-                                                badgeColorName = badgeColor,
-                                                rotationEnabled = iconRotationEnabled
-                                            )
-                                        }
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.Code,
-                                            title = "Своя тема (JSON)",
-                                            subtitle = "Настройка пользовательской темы JSON",
-                                            onClick = { customJsonText = customThemeJson; showCustomUiDialog = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingsPage.PLAYER -> {
-                                item {
-                                    SettingsSection(title = "Воспроизведение и декодирование") {
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.AspectRatio,
-                                            title = "Соотношение сторон",
-                                            subtitle = "Масштабирование видео на экране",
-                                            options = listOf(
-                                                "Fit" to "По размеру",
-                                                "Fill" to "Заполнить",
-                                                "16:9" to "16:9",
-                                                "4:3" to "4:3"
-                                            ),
-                                            selected = aspectRatioMode,
-                                            onSelect = { viewModel.updateSetting("aspect_ratio_mode", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Hardware,
-                                            title = "Аппаратный декодер",
-                                            subtitle = "Настройка декодирования видеопотока",
-                                            options = listOf(
-                                                "Auto" to "Авто",
-                                                "HW" to "Аппаратный (HW)",
-                                                "SW" to "Программный (SW)"
-                                            ),
-                                            selected = hardwareDecoder,
-                                            onSelect = { viewModel.updateSetting("hardware_decoder", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.AltRoute,
-                                            title = "Автопереключение на резервные зеркала",
-                                            subtitle = "При сбое видеопотока автоматически искать рабочее зеркало в других плейлистах",
-                                            checked = autoFallbackStreams,
-                                            onCheckedChange = { viewModel.updateSetting("auto_fallback_streams", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Speed,
-                                            title = "Буферизация",
-                                            subtitle = "Размер сетевого буфера для стабильности потока",
-                                            options = listOf(
-                                                "Low" to "Низкая",
-                                                "Standard" to "Стандартная",
-                                                "High" to "Высокая"
-                                            ),
-                                            selected = bufferingLevel,
-                                            onSelect = { viewModel.updateSetting("buffering_level", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        val enableChannelPreviewVal by viewModel.enableChannelPreview.collectAsState()
-                                        ToggleItem(
-                                            icon = Icons.Rounded.Tv,
-                                            title = "Предпросмотр канала при наведении фокуса",
-                                            subtitle = "Показывать мини-плеер и телепрограмму справа при наведении фокуса на канал",
-                                            checked = enableChannelPreviewVal,
-                                            onCheckedChange = { viewModel.updateSetting("enable_channel_preview", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        if (enableChannelPreviewVal) {
-                                            val enablePreviewAudioVal by viewModel.enablePreviewAudio.collectAsState()
-                                            ToggleItem(
-                                                icon = if (enablePreviewAudioVal) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                                                title = "Звук в предпросмотре",
-                                                subtitle = "Воспроизводить звук телепередачи при предпросмотре канала",
-                                                checked = enablePreviewAudioVal,
-                                                onCheckedChange = { viewModel.updateSetting("enable_preview_audio", it) },
-                                                shapeName = badgeShape,
-                                                badgeColorName = badgeColor,
-                                                rotationEnabled = iconRotationEnabled
-                                            )
-                                        }
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Timer,
-                                            title = "Таймер сна",
-                                            subtitle = "Автоматическое выключение плеера по таймеру",
-                                            options = listOf(
-                                                "0" to "Выключено",
-                                                "15" to "15 мин",
-                                                "30" to "30 мин",
-                                                "60" to "60 мин"
-                                            ),
-                                            selected = sleepMinutes.toString(),
-                                            onSelect = { viewModel.sleepTimer.value = it.toIntOrNull() ?: 0 },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSection(title = "Параметры инфопанели") {
-                                        ToggleItem(
-                                            icon = Icons.Rounded.Dns,
-                                            title = "Показывать источник",
-                                            subtitle = "Имя плейлиста или имя сервера в строке информации",
-                                            checked = showSource,
-                                            onCheckedChange = { viewModel.updateSetting("show_source", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.HighQuality,
-                                            title = "Показывать разрешение",
-                                            subtitle = "Разрешение видеопотока",
-                                            checked = showResolution,
-                                            onCheckedChange = { viewModel.updateSetting("show_resolution", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.SlowMotionVideo,
-                                            title = "Показывать FPS",
-                                            subtitle = "Частота кадров в секунду",
-                                            checked = showFps,
-                                            onCheckedChange = { viewModel.updateSetting("show_fps", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.MovieFilter,
-                                            title = "Показывать кодеки",
-                                            subtitle = "Тип видео и аудио кодека в плеере",
-                                            checked = showCodecs,
-                                            onCheckedChange = { viewModel.updateSetting("show_codecs", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.GraphicEq,
-                                            title = "Показывать битрейт",
-                                            subtitle = "Битрейт потока в килобитах",
-                                            checked = showBitrate,
-                                            onCheckedChange = { viewModel.updateSetting("show_bitrate", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.DisplaySettings,
-                                            title = "Формат разрешения",
-                                            subtitle = "Отображение качества в пикселях или метках",
-                                            options = listOf(
-                                                "Dimensions" to "Размерность (1920x1080)",
-                                                "Labels" to "Метка (FHD, 4K)"
-                                            ),
-                                            selected = resFormat,
-                                            onSelect = { viewModel.updateSetting("resolution_format", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.PlayArrow,
-                                            title = "Автозапуск последнего канала",
-                                            subtitle = "Запускать воспроизведение при открытии приложения",
-                                            checked = autoStartLast,
-                                            onCheckedChange = { viewModel.updateSetting("auto_start_last", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.ScreenRotation,
-                                            title = "Принудительный ландшафт",
-                                            subtitle = "Фиксирует альбомный режим в плеере",
-                                            checked = forceLandscape,
-                                            onCheckedChange = { viewModel.updateSetting("force_landscape", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.PictureInPicture,
-                                            title = "Фоновое воспроизведение",
-                                            subtitle = "Продолжать воспроизведение при сворачивании (PiP)",
-                                            checked = backgroundPlayback,
-                                            onCheckedChange = { viewModel.updateSetting("background_playback", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingsPage.WHEEL -> {
-                                item {
-                                    SettingsSection(title = "Модуль LSPosed и разблокировка") {
-                                        val isLspActive = LSPosedStatus.isModuleActive() || LSPosedStatus.isActive
-                                        ActionItem(
-                                            icon = Icons.Rounded.Extension,
-                                            title = "Состояние модуля LSPosed",
-                                            subtitle = if (isLspActive) "Модуль активен — ограничения Android Auto сняты" else "Модуль не активен — активируйте в LSPosed Manager",
-                                            onClick = {},
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSection(title = "Кнопки управления на руле") {
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.SkipNext,
-                                            title = "Кнопка «Следующий трек» (Next)",
-                                            subtitle = "Действие при нажатии кнопки Next на руле",
-                                            options = listOf(
-                                                "NextChannel" to "Следующий канал",
-                                                "Skip10" to "Вперёд на 10 сек",
-                                                "Skip30" to "Вперёд на 30 сек",
-                                                "Skip60" to "Вперёд на 1 мин"
-                                            ),
-                                            selected = wheelNextAction,
-                                            onSelect = { viewModel.updateSetting("wheel_next_action", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.SkipPrevious,
-                                            title = "Кнопка «Предыдущий трек» (Prev)",
-                                            subtitle = "Действие при нажатии кнопки Prev на руле",
-                                            options = listOf(
-                                                "PrevChannel" to "Предыдущий канал",
-                                                "Rewind10" to "Назад на 10 сек",
-                                                "Rewind30" to "Назад на 30 сек",
-                                                "Rewind60" to "Назад на 1 мин"
-                                            ),
-                                            selected = wheelPrevAction,
-                                            onSelect = { viewModel.updateSetting("wheel_prev_action", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.KeyboardArrowUp,
-                                            title = "Кнопка «Канал вверх» (Channel Up)",
-                                            subtitle = "Действие при переключении каналов вверх на руле",
-                                            options = listOf(
-                                                "NextChannel" to "Следующий канал",
-                                                "PrevChannel" to "Предыдущий канал",
-                                                "Skip10" to "Вперёд на 10 сек"
-                                            ),
-                                            selected = wheelChannelUpAction,
-                                            onSelect = { viewModel.updateSetting("wheel_channel_up_action", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.KeyboardArrowDown,
-                                            title = "Кнопка «Канал вниз» (Channel Down)",
-                                            subtitle = "Действие при переключении каналов вниз на руле",
-                                            options = listOf(
-                                                "PrevChannel" to "Предыдущий канал",
-                                                "NextChannel" to "Следующий канал",
-                                                "Rewind10" to "Назад на 10 сек"
-                                            ),
-                                            selected = wheelChannelDownAction,
-                                            onSelect = { viewModel.updateSetting("wheel_channel_down_action", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.PlayArrow,
-                                            title = "Кнопка «Пауза / Плей» (Play/Pause)",
-                                            subtitle = "Действие при нажатии кнопки Play/Pause на руле",
-                                            options = listOf(
-                                                "PlayPause" to "Воспроизведение / Пауза",
-                                                "Mute" to "Вкл / Выкл звук",
-                                                "Reload" to "Перезапустить поток"
-                                            ),
-                                            selected = wheelPlayPauseAction,
-                                            onSelect = { viewModel.updateSetting("wheel_play_pause_action", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSection(title = "Параметры работы в авто") {
-                                        ToggleItem(
-                                            icon = Icons.Rounded.Fullscreen,
-                                            title = "Полноэкранный режим AA (Fermata 3.0)",
-                                            subtitle = "Скрывать системный сайдбар и рамки Android Auto для отображения 100% во весь экран",
-                                            checked = carFullscreenMode,
-                                            onCheckedChange = { viewModel.updateSetting("car_fullscreen_mode", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        val canDrawOverlays = remember { android.provider.Settings.canDrawOverlays(context) }
-                                        ActionItem(
-                                            icon = Icons.Rounded.Layers,
-                                            title = tr("Разрешение на оверлей поверх AA"),
-                                            subtitle = if (canDrawOverlays) tr("Разрешение предоставлено (Отображение поверх других окон)") else tr("Нажмите, чтобы разрешить отображение поверх всех окон Android Auto"),
-                                            onClick = {
-                                                if (!android.provider.Settings.canDrawOverlays(context)) {
-                                                    runCatching {
-                                                        val intent = android.content.Intent(
-                                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                            android.net.Uri.parse("package:" + context.packageName)
-                                                        )
-                                                        context.startActivity(intent)
-                                                    }
-                                                } else {
-                                                    Toast.makeText(context, tr("Разрешение на оверлей уже предоставлено"), Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        val isLsposedActive = remember { com.kraftplay.openiptv.lsposed.LSPosedStatus.isModuleActive() }
-                                        ActionItem(
-                                            icon = Icons.Rounded.Verified,
-                                            title = tr("Модуль LSPosed / Xposed (100% полный экран)"),
-                                            subtitle = if (isLsposedActive) tr("Модуль активен! Боковой сайдбар и рамки Android Auto скрыты.") else tr("Для удаления сайдбара AA включите модуль OpenIPTV в LSPosed / Xposed Manager для приложения Android Auto (gearhead)"),
-                                            onClick = {
-                                                if (isLsposedActive) {
-                                                    Toast.makeText(context, tr("Модуль LSPosed активен"), Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    Toast.makeText(context, tr("Откройте LSPosed Manager и включите OpenIPTV с галочкой Android Auto (gearhead)"), Toast.LENGTH_LONG).show()
-                                                }
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        val isCompanionInstalled = remember { com.kraftplay.openiptv.auto.CompanionInstaller.isCompanionInstalled(context) }
-                                        ActionItem(
-                                            icon = Icons.Rounded.GetApp,
-                                            title = tr("Установить OpenCompanion (APK)"),
-                                            subtitle = if (isCompanionInstalled) tr("OpenCompanion установлен (автономное приложение)") else tr("Нажмите, чтобы установить отдельное приложение OpenCompanion для 100% отображения во весь экран без рамок AA"),
-                                            onClick = {
-                                                if (!com.kraftplay.openiptv.auto.CompanionInstaller.canInstallApks(context)) {
-                                                    Toast.makeText(context, tr("Разрешите установку из неизвестных источников"), Toast.LENGTH_LONG).show()
-                                                    com.kraftplay.openiptv.auto.CompanionInstaller.openUnknownSourcesSettings(context)
-                                                } else {
-                                                    Toast.makeText(context, tr("Запуск установки OpenCompanion..."), Toast.LENGTH_SHORT).show()
-                                                    com.kraftplay.openiptv.auto.CompanionInstaller.installCompanionApk(context)
-                                                }
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.PlayArrow,
-                                            title = "Автозапуск в авто",
-                                            subtitle = "Автоматически воспроизводить последний канал при подключении к автомобилю",
-                                            checked = carAutostartEnabled,
-                                            onCheckedChange = { viewModel.updateSetting("car_autostart_enabled", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.PictureInPicture,
-                                            title = "Фоновый звук в авто",
-                                            subtitle = "Продолжать воспроизведение звука при сворачивании плеера на магнитоле",
-                                            checked = backgroundPlayback,
-                                            onCheckedChange = { viewModel.updateSetting("background_playback", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-
-                                item {
-                                    SettingsSection(title = "Управление касаниями (OpenMirror)") {
-                                        val isTouchEnabled = com.kraftplay.openiptv.auto.TouchInjectionService.isEnabled()
-                                        ActionItem(
-                                            icon = Icons.Rounded.TouchApp,
-                                            title = "Специальные возможности (Тач-управление)",
-                                            subtitle = if (isTouchEnabled) "Доступ включен — нажатия с магнитолы работают" else "Включите OpenIPTV в Спец. возможностях для управления с экрана авто",
-                                            onClick = {
-                                                runCatching {
-                                                    context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    })
-                                                }
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingsPage.CATEGORIES -> {
-                                item {
-                                    SettingsSection(title = "Отображение категорий") {
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.Folder,
-                                            title = tr("Режим категорий"),
-                                            subtitle = tr("Внешний вид списка категорий на главном экране"),
-                                            options = listOf(
-                                                "Folders" to tr("Папки"),
-                                                "Chips" to tr("Чипы"),
-                                                "Tabs" to tr("Вкладки"),
-                                                "Dropdown" to tr("Выпадающий список"),
-                                                "Sidebar" to tr("Боковая панель")
-                                            ),
-                                            selected = catDisplayMode,
-                                            onSelect = { viewModel.setCategoryDisplayMode(it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.SortByAlpha,
-                                            title = "Сортировка групп",
-                                            subtitle = "Порядок категорий в списке",
-                                            options = listOf(
-                                                "Provider" to "По провайдеру",
-                                                "Alphabetical" to "По алфавиту"
-                                            ),
-                                            selected = groupSortOrder,
-                                            onSelect = { viewModel.updateSetting("group_sort_order", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.History,
-                                            title = "Режим архива (Catchup)",
-                                            subtitle = "Настройки формата ссылок для просмотра архива телепередач",
-                                            options = listOf(
-                                                "Auto" to "Auto",
-                                                "Default" to "Default",
-                                                "Append" to "Append",
-                                                "Shift" to "Shift"
-                                            ),
-                                            selected = catchupMode,
-                                            onSelect = { viewModel.updateSetting("catchup_mode", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.VisibilityOff,
-                                            title = "Управление категориями",
-                                            subtitle = "Скрытие и показ групп каналов",
-                                            onClick = { showCategoryDialog = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.TvOff,
-                                            title = "Управление каналами",
-                                            subtitle = "Скрытие отдельных каналов из списка",
-                                            onClick = { showChannelDialog = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingsPage.NAVIGATION -> {
-                                item {
-                                    SettingsSection(title = "Управление и ссылки") {
-                                        ChoiceItem(
-                                            icon = Icons.Rounded.ArrowBack,
-                                            title = "Действие кнопки Назад",
-                                            subtitle = "Поведение при нажатии системы Назад на главном экране",
-                                            options = listOf(
-                                                "Exit" to "Выход",
-                                                "Back to list" to "Возврат к списку",
-                                                "Double press to exit" to "Дважды нажать для выхода"
-                                            ),
-                                            selected = backBehavior,
-                                            onSelect = { viewModel.updateSetting("back_behavior", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.SwipeVertical,
-                                            title = "Жесты управления",
-                                            subtitle = "Жесты свайпа для громкости и яркости",
-                                            checked = volumeGestureEnabled,
-                                            onCheckedChange = { viewModel.updateSetting("volume_gesture_enabled", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ToggleItem(
-                                            icon = Icons.Rounded.LinkOff,
-                                            title = "Скрывать URL плейлиста",
-                                            subtitle = "Скрывать прямые ссылки на плейлист в интерфейсе",
-                                            checked = hidePlaylistUrl,
-                                            onCheckedChange = { viewModel.updateSetting("hide_playlist_url", it) },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingsPage.BACKUP -> {
-                                item {
-                                    SettingsSection(title = tr("Резервная копия, сеть и QR-коды")) {
-                                        ActionItem(
-                                            icon = Icons.Rounded.QrCodeScanner,
-                                            title = tr("Принять настройки по QR-коду (Сканировать)"),
-                                            subtitle = tr("Включить мини-камеру для сканирования и импорта ВСЕХ настроек, плейлистов и EPG"),
-                                            onClick = {
-                                                qrScannerTitle = tr("Принять настройки по QR-коду (Сканировать)")
-                                                showQrScannerDialog = true
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.QrCodeScanner,
-                                            title = tr("Принять настройки по QR-коду (Показать QR)"),
-                                            subtitle = tr("Показать QR-код для получения ВСЕХ настроек, плейлистов и EPG со второго устройства"),
-                                            onClick = { showReceiveQrDialog = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.QrCode,
-                                            title = tr("Отдать настройки по QR-коду (Показать)"),
-                                            subtitle = tr("Сгенерировать QR-код для передачи ВСЕХ настроек, плейлистов и EPG на другое устройство"),
-                                            onClick = { showQrExportDialog = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.QrCodeScanner,
-                                            title = tr("Отдать настройки по QR-коду (Сканировать)"),
-                                            subtitle = tr("Сканировать QR-код второго устройства для автоматической отправки ему ВСЕХ настроек, плейлистов и EPG"),
-                                            onClick = {
-                                                qrScannerTitle = tr("Отдать настройки по QR-коду (Сканировать)")
-                                                showQrScannerDialog = true
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.FileUpload,
-                                            title = "Экспорт настроек (Текст)",
-                                            subtitle = "Скопировать резервную копию в буфер обмена",
-                                            onClick = {
-                                                val json = viewModel.exportBackupJson()
-                                                clipboardManager.setText(AnnotatedString(json))
-                                                Toast.makeText(context, tr("Резервная копия скопирована"), Toast.LENGTH_SHORT).show()
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.FileDownload,
-                                            title = "Импорт настроек (Текст)",
-                                            subtitle = "Восстановить настройки из текста JSON",
-                                            onClick = { showImportDialog = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.Wifi,
-                                            title = "Передача по WIFI и QR-коду",
-                                            subtitle = "Передача настроек между устройствами по локальной сети или QR",
-                                            onClick = { showWifiDeviceTransfer = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.CleaningServices,
-                                            title = "Очистить кэш",
-                                            subtitle = "Освободить временные файлы без удаления плейлистов и настроек",
-                                            onClick = { showClearCacheDialog = true },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-                            }
-
-                            SettingsPage.ABOUT -> {
-                                item {
-                                    SettingsSection(title = "Сообщество и обновления") {
-                                        ActionItem(
-                                            icon = Icons.Rounded.Send,
-                                            title = "Telegram",
-                                            subtitle = "Официальный канал и чат поддержки",
-                                            onClick = { openExternalLink(context, "https://t.me/+IB-WMBTo7ZxkNmZi") },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.Code,
-                                            title = "GitHub",
-                                            subtitle = "Исходный код проекта OpenIPTV",
-                                            onClick = { openExternalLink(context, "https://github.com/redmi9cnfc/OpenIPTVApp") },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.SystemUpdate,
-                                            title = if (checkingUpdate) "Проверка обновлений..." else "Проверить обновления",
-                                            subtitle = "Загрузка и установка свежих выпусков KitTV",
-                                            onClick = {
-                                                if (!checkingUpdate) {
-                                                    checkingUpdate = true
-                                                    scope.launch(Dispatchers.IO) {
-                                                        val result = runCatching {
-                                                            fun readUrl(url: String): Pair<Int, String> {
-                                                                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                                                                    connectTimeout = 20000
-                                                                    readTimeout = 25000
-                                                                    requestMethod = "GET"
-                                                                    setRequestProperty("Accept", "application/vnd.github+json, text/html;q=0.9, */*;q=0.8")
-                                                                    setRequestProperty("User-Agent", "OpenIPTVApp-Updater/1.0")
-                                                                    instanceFollowRedirects = true
-                                                                }
-                                                                return try {
-                                                                    conn.responseCode to (conn.inputStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty())
-                                                                } finally { conn.disconnect() }
-                                                            }
-                                                            val api = readUrl("https://api.github.com/repos/redmi9cnfc/OpenIPTVApp/releases/latest")
-                                                            var apk: String? = null
-                                                            var tag = "latest"
-                                                            if (api.first in 200..299) {
-                                                                val obj = org.json.JSONObject(api.second)
-                                                                tag = obj.optString("tag_name", "latest")
-                                                                val body = obj.optString("body", "")
-                                                                val assets = obj.optJSONArray("assets")
-                                                                if (assets != null) {
-                                                                    for (i in 0 until assets.length()) {
-                                                                        val asset = assets.optJSONObject(i) ?: continue
-                                                                        val u = asset.optString("browser_download_url")
-                                                                        if (asset.optString("name").endsWith(".apk", true) && u.startsWith("https://")) {
-                                                                            apk = u; break
-                                                                        }
-                                                                    }
-                                                                }
-                                                                if (apk.isNullOrBlank()) throw IllegalStateException("APK not found")
-                                                                Triple(tag, apk, body)
-                                                            } else throw IllegalStateException("HTTP ${api.first}")
-                                                        }
-                                                        withContext(Dispatchers.Main) {
-                                                            checkingUpdate = false
-                                                            result.onSuccess { pendingUpdate = it }
-                                                                .onFailure { Toast.makeText(context, "Update check: ${it.localizedMessage}", Toast.LENGTH_LONG).show() }
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.DeleteForever,
-                                            title = "Очистить данные приложения",
-                                            subtitle = "Сброс всех сохраненных плейлистов и EPG",
-                                            onClick = { viewModel.clearData() },
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-
-                                        ActionItem(
-                                            icon = Icons.Rounded.Info,
-                                            title = tr("Версия {0}", "6.1"),
-                                            subtitle = "OpenIPTV • Material You 3 Expressive",
-                                            onClick = {},
-                                            shapeName = badgeShape,
-                                            badgeColorName = badgeColor,
-                                            rotationEnabled = iconRotationEnabled
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Dialogs
-            if (editingPlaylist != null) {
-                val target = editingPlaylist!!
-                val isKitTv = com.kraftplay.openiptv.model.isKitTvPlaylist(target.name, target.url, target.id)
-                ItemSettingsDialog(
-                    title = tr("Настройки плейлиста"),
-                    name = target.name,
-                    url = if (isKitTv) "" else target.url,
-                    enabled = target.enabled,
-                    password = target.password ?: "",
-                    autoUpdateInterval = target.autoUpdateInterval,
-                    userAgent = target.userAgent ?: "",
-                    onDismiss = { editingPlaylist = null },
-                    onSave = { name, url, enabled, pass, interval, userAgent ->
-                        val finalUrl = if (isKitTv && url.isBlank()) target.url else url
-                        viewModel.updatePlaylist(
-                            target.copy(
-                                name = name,
-                                url = finalUrl,
-                                enabled = enabled,
-                                password = pass.ifBlank { null },
-                                autoUpdateInterval = interval,
-                                userAgent = userAgent.ifBlank { null }
-                            )
-                        )
-                        editingPlaylist = null
-                    }
-                )
-            }
-
-            if (editingEpgSource != null) {
-                val target = editingEpgSource!!
-                ItemSettingsDialog(
-                    title = tr("Настройки EPG"),
-                    name = target.name,
-                    url = target.url,
-                    enabled = target.enabled,
-                    password = target.password ?: "",
-                    autoUpdateInterval = target.autoUpdateInterval,
-                    userAgent = "",
-                    onDismiss = { editingEpgSource = null },
-                    onSave = { name, url, enabled, pass, interval, _ ->
-                        viewModel.updateEpgSource(
-                            target.copy(
-                                name = name,
-                                url = url,
-                                enabled = enabled,
-                                password = pass.ifBlank { null },
-                                autoUpdateInterval = interval
-                            )
-                        )
-                        editingEpgSource = null
-                    }
-                )
-            }
-
-            if (showPasswordPrompt != null) {
-                val target = showPasswordPrompt!!
-                InPageDialog(
-                    onDismissRequest = { showPasswordPrompt = null },
-                    title = { Text(tr("Введите пароль")) },
-                    text = {
-                        Column {
-                            Text(target.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = inputPass,
-                                onValueChange = { inputPass = it },
-                                label = { Text(tr("Пароль")) },
-                                isError = passError,
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                            )
-                            if (passError) {
-                                Text(tr("Неверный пароль"), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            if (inputPass == target.password) {
-                                viewModel.selectPlaylist(target.id)
-                                showPasswordPrompt = null
-                            } else {
-                                passError = true
-                            }
-                        }) { Text("OK") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showPasswordPrompt = null }) { Text(tr("Отмена")) }
-                    }
-                )
-            }
-
-            if (showCustomUiDialog) {
-                InPageDialog(
-                    onDismissRequest = { showCustomUiDialog = false },
-                    title = { Text(tr("Редактировать тему JSON")) },
-                    text = {
-                        Column {
-                            OutlinedTextField(
-                                value = customJsonText,
-                                onValueChange = { customJsonText = it },
-                                placeholder = { Text("Paste Custom Theme JSON...") },
-                                modifier = Modifier.fillMaxWidth().height(180.dp)
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { customJsonText = CustomThemeConfig.SAMPLE_CYBERPUNK }, modifier = Modifier.weight(1f)) {
-                                    Text(tr("Вставить образец"))
-                                }
-                                TextButton(onClick = {
-                                    val randomTheme = CustomThemeConfig.generateRandom()
-                                    customJsonText = Json { prettyPrint = true }.encodeToString(randomTheme)
-                                }, modifier = Modifier.weight(1f)) {
-                                    Text(tr("Случайная тема"))
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            if (viewModel.updateCustomTheme(customJsonText)) {
-                                Toast.makeText(context, tr("Тема обновлена"), Toast.LENGTH_SHORT).show()
-                                showCustomUiDialog = false
-                            } else {
-                                Toast.makeText(context, tr("Некорректный JSON"), Toast.LENGTH_SHORT).show()
-                            }
-                        }) { Text(tr("Сохранить")) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showCustomUiDialog = false }) { Text(tr("Отмена")) }
-                    }
-                )
-            }
-
-            if (showCategoryDialog) {
-                InPageDialog(
-                    onDismissRequest = { showCategoryDialog = false },
-                    title = { Text(tr("Управление категориями")) },
-                    text = {
-                        LazyColumn(modifier = Modifier.height(280.dp)) {
-                            items(categories.filter { it != "All" && it != "Favorites" && it != "Recent" }) { cat ->
-                                val isHidden = hiddenCategories.contains(cat)
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                    Text(
-                                        if (isHidden) "$cat (${tr("Отключена")})" else cat,
-                                        modifier = Modifier.weight(1f),
-                                        color = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Switch(checked = !isHidden, onCheckedChange = { viewModel.toggleHideCategory(cat) })
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { showCategoryDialog = false }) { Text(tr("Закрыть")) } }
-                )
-            }
-
-            if (showChannelDialog) {
-                val manageableChannels by viewModel.channelManagementList.collectAsState()
-                val hiddenChannelUrls by viewModel.hiddenChannels.collectAsState()
-                var channelSearch by remember { mutableStateOf("") }
-                val filteredManageableChannels = remember(manageableChannels, channelSearch) {
-                    val query = channelSearch.trim()
-                    if (query.isBlank()) manageableChannels
-                    else manageableChannels.filter {
-                        it.name.orEmpty().contains(query, ignoreCase = true) ||
-                        it.url.orEmpty().contains(query, ignoreCase = true)
-                    }
-                }
-                InPageDialog(
-                    onDismissRequest = { showChannelDialog = false },
-                    title = { Text(tr("Управление каналами")) },
-                    text = {
-                        Column {
-                            OutlinedTextField(
-                                value = channelSearch,
-                                onValueChange = { channelSearch = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                placeholder = { Text(tr("Поиск каналов")) },
-                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                                items(filteredManageableChannels) { channel ->
-                                    val isVisible = !hiddenChannelUrls.contains(channel.url)
-                                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(channel.name.orEmpty(), modifier = Modifier.weight(1f), maxLines = 2)
-                                        Switch(checked = isVisible, onCheckedChange = { viewModel.toggleHideChannel(channel.url) })
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = { TextButton(onClick = { showChannelDialog = false }) { Text(tr("Закрыть")) } }
-                )
-            }
-
-            if (showImportDialog) {
-                InPageDialog(
-                    onDismissRequest = { showImportDialog = false },
-                    title = { Text(tr("Импорт настроек")) },
-                    text = {
-                        OutlinedTextField(
-                            value = importJsonText,
-                            onValueChange = { importJsonText = it },
-                            placeholder = { Text("Paste JSON here...") },
-                            modifier = Modifier.fillMaxWidth().height(140.dp)
-                        )
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            if (viewModel.importBackupJson(importJsonText)) {
-                                Toast.makeText(context, tr("Настройки успешно импортированы"), Toast.LENGTH_SHORT).show()
-                                showImportDialog = false
-                            } else {
-                                Toast.makeText(context, tr("Ошибка импорта настроек"), Toast.LENGTH_SHORT).show()
-                            }
-                        }) { Text(tr("Импорт настроек")) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showImportDialog = false }) { Text(tr("Отмена")) }
-                    }
-                )
-            }
-
-            if (showClearCacheDialog) {
-                AlertDialog(
-                    onDismissRequest = { showClearCacheDialog = false },
-                    title = { Text(androidx.compose.ui.res.stringResource(R.string.clear_cache)) },
-                    text = { Text(androidx.compose.ui.res.stringResource(R.string.clear_cache_confirm)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            showClearCacheDialog = false
-                            scope.launch(Dispatchers.IO) {
-                                val freed = com.kraftplay.openiptv.util.clearCacheFiles(context.cacheDir)
-                                withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, context.getString(R.string.cache_cleared_bytes, freed), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }) {
-                            Text(androidx.compose.ui.res.stringResource(R.string.clear_cache))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showClearCacheDialog = false }) {
-                            Text(androidx.compose.ui.res.stringResource(android.R.string.cancel))
-                        }
-                    }
-                )
-            }
-
-            if (showWifiDeviceTransfer) {
-                WifiTransferDialog(viewModel = viewModel, onDismiss = { showWifiDeviceTransfer = false })
-            }
-
-            if (showQrScannerDialog) {
-                QrCodeScannerDialog(
-                    viewModel = viewModel,
-                    title = qrScannerTitle.ifBlank { tr("Принять настройки по QR (Сканер)") },
-                    onDismiss = { showQrScannerDialog = false }
-                )
-            }
-
-            if (showQrExportDialog) {
-                ShowQrCodeDialog(viewModel = viewModel, onDismiss = { showQrExportDialog = false })
-            }
-
-            if (showReceiveQrDialog) {
-                ShowReceiveQrDialog(viewModel = viewModel, onDismiss = { showReceiveQrDialog = false })
-            }
-
-            if (showAddPlaylistDialog) {
-                AddDialog(
-                    title = tr("Добавить плейлист M3U"),
-                    name = tempName,
-                    url = tempUrl,
-                    onName = { tempName = it },
-                    onUrl = { tempUrl = it },
-                    onDismiss = { showAddPlaylistDialog = false },
-                    onConfirm = { viewModel.addPlaylist(tempName, tempUrl); showAddPlaylistDialog = false }
-                )
-            }
-
-            if (showAddXtreamDialog) {
-                InPageDialog(
-                    onDismissRequest = { showAddXtreamDialog = false },
-                    title = { Text(tr("Добавить Xtream Codes плейлист"), fontWeight = FontWeight.Bold) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
-                                value = xtreamName,
-                                onValueChange = { xtreamName = it },
-                                label = { Text(tr("Имя")) },
-                                placeholder = { Text("My Xtream IPTV") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = xtreamServer,
-                                onValueChange = { xtreamServer = it },
-                                label = { Text(tr("Адрес сервера (Server URL)")) },
-                                placeholder = { Text("http://provider.tv:8080") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = xtreamUser,
-                                onValueChange = { xtreamUser = it },
-                                label = { Text(tr("Имя пользователя (Username)")) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = xtreamPass,
-                                onValueChange = { xtreamPass = it },
-                                label = { Text(tr("Пароль (Password)")) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(tr("Формат потока:"), style = MaterialTheme.typography.bodyMedium)
-                                FilterChip(
-                                    selected = xtreamOutput == "ts",
-                                    onClick = { xtreamOutput = "ts" },
-                                    label = { Text("MPEG-TS (.ts)") }
-                                )
-                                FilterChip(
-                                    selected = xtreamOutput == "m3u8",
-                                    onClick = { xtreamOutput = "m3u8" },
-                                    label = { Text("HLS (.m3u8)") }
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                if (xtreamServer.isNotBlank()) {
-                                    viewModel.addXtreamPlaylist(xtreamName, xtreamServer, xtreamUser, xtreamPass, xtreamOutput)
-                                    showAddXtreamDialog = false
-                                }
-                            }
-                        ) {
-                            Text(tr("Добавить"))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showAddXtreamDialog = false }) {
-                            Text(tr("Отмена"))
-                        }
-                    }
-                )
-            }
-            if (showAddEpgDialog) {
-                AddDialog(
-                    title = tr("Добавить EPG"),
-                    name = tempName,
-                    url = tempUrl,
-                    onName = { tempName = it },
-                    onUrl = { tempUrl = it },
-                    onDismiss = { showAddEpgDialog = false },
-                    onConfirm = { viewModel.addEpgSource(tempName, tempUrl); showAddEpgDialog = false }
-                )
-            }
-
-            if (showUserAgentDialog) {
-                var agentInput by remember { mutableStateOf(viewModel.customUserAgent.value) }
-                InPageDialog(
-                    onDismissRequest = { showUserAgentDialog = false },
-                    title = { Text(tr("Пользовательский User-Agent")) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                tr("User-Agent для сетевых запросов и плеера (например, VLC или TiviMate):"),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            OutlinedTextField(
-                                value = agentInput,
-                                onValueChange = { agentInput = it },
-                                placeholder = { Text("VLC/3.0.18 LibVLC/3.0.18") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        Button(onClick = {
-                            viewModel.updateSetting("custom_user_agent", agentInput.trim())
-                            showUserAgentDialog = false
-                        }) {
-                            Text(tr("Сохранить"))
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showUserAgentDialog = false }) {
-                            Text(tr("Отмена"))
-                        }
-                    }
-                )
-            }
-
-            pendingUpdate?.let { update ->
-                InPageDialog(
-                    onDismissRequest = { pendingUpdate = null },
-                    shape = RoundedCornerShape(28.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    title = {
-                        Text(
-                            tr("Доступно обновление KitTV {0}", update.first),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                tr("Что нового в версии {0}:", update.first),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            val formattedNotes = remember(update.third) {
-                                val rawBody = update.third.trim()
-                                if (rawBody.isBlank()) {
-                                    tr("Описание изменений от автора отсутствует.")
-                                } else {
-                                    rawBody
-                                        .lines()
-                                        .joinToString("\n") { line ->
-                                            val trimmed = line.trim()
-                                            when {
-                                                trimmed.startsWith("## ") -> "\n📌 " + trimmed.removePrefix("## ").trim()
-                                                trimmed.startsWith("# ") -> "\n📌 " + trimmed.removePrefix("# ").trim()
-                                                trimmed.startsWith("### ") -> "\n🔹 " + trimmed.removePrefix("### ").trim()
-                                                trimmed.startsWith("* ") -> "  • " + trimmed.removePrefix("* ").trim()
-                                                trimmed.startsWith("- ") -> "  • " + trimmed.removePrefix("- ").trim()
-                                                else -> line
-                                            }
-                                        }
-                                        .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
-                                        .replace(Regex("`(.*?)`"), "$1")
-                                        .trim()
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 240.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-                                    .padding(14.dp)
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                Text(
-                                    text = formattedNotes,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    lineHeight = 20.sp
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                tr("Загрузить APK и открыть системное окно установки?"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                val downloadUrl = update.second
-                                pendingUpdate = null
-                                runCatching {
-                                    val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                                    val request = DownloadManager.Request(Uri.parse(downloadUrl))
-                                        .setTitle("KitTV — ${update.first}")
-                                        .setDescription("Загрузка APK")
-                                        .setMimeType("application/vnd.android.package-archive")
-                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                        .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "KitTV-latest.apk")
-                                    activeUpdateDownloadId = manager.enqueue(request)
-                                    Toast.makeText(context, tr("Загрузка началась. После загрузки появится системное окно установки."), Toast.LENGTH_LONG).show()
-                                }
-                            },
-                            shape = RoundedCornerShape(20.dp)
-                        ) { Text(tr("Обновить")) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { pendingUpdate = null }) { Text(tr("Позже")) }
-                    }
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    text = if (activePage != null) tr(activePage!!.title) else tr("Настройки"),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
                 )
             }
         }
     }
-}
-}
-}
+
+    CompositionLocalProvider(LocalUiStyle provides uiStyle) {
+        StyledBackground(uiStyle = uiStyle) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                topBar = {
+                    if (topBarPosition == "Top") {
+                        settingsBarHorizontal()
+                    }
+                },
+                bottomBar = {
+                    if (topBarPosition == "Bottom") {
+                        settingsBarHorizontal()
+                    }
+                }
+            ) { paddingValues ->
+                Box(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (topBarPosition == "Left") {
+                            settingsBarVertical()
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            // Top Search Input
+                            SettingsSearch(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it }
+                            )
+
+                            if (searchQuery.isNotBlank()) {
+                                // Deep Search Results View
+                                val q = searchQuery.trim().lowercase()
+                                val allSearchItems = remember {
+                                    listOf(
+                                        SearchSettingItem("Язык интерфейса", "Выбор языка приложения (Русский / English)", "Внешний вид", SettingsPage.APPEARANCE, "language lang"),
+                                        SearchSettingItem("Стиль UI", "Material You 3 / Liquid Glass оформление", "Внешний вид", SettingsPage.APPEARANCE, "style ui theme"),
+                                        SearchSettingItem("Форма значков Material You 3", "Печенька, Клевер, Вспышка, Волна, Звезда, Ромб...", "Внешний вид", SettingsPage.APPEARANCE, "badge shape icon"),
+                                        SearchSettingItem("Тема оформления", "Светлая, Тёмная, AMOLED, Хеллоуин, Зима", "Внешний вид", SettingsPage.APPEARANCE, "theme color dark light"),
+                                        SearchSettingItem("Цвет акцента", "Синий, Зеленый, Красный, Фиолетовый, Оранжевый, Розовый, Бирюзовый", "Внешний вид", SettingsPage.APPEARANCE, "accent color"),
+                                        SearchSettingItem("Цвет панелей и карточек", "Фоновый оттенок панелей: Авто, Синий, Графит, Фиолетовый, Полуночный, Изумрудный", "Внешний вид", SettingsPage.APPEARANCE, "panel color background"),
+                                        SearchSettingItem("Цвет бейджиков", "Оттенок значков и иконок разделов", "Внешний вид", SettingsPage.APPEARANCE, "badge color icon"),
+                                        SearchSettingItem("Анимация поворота значков", "Поворот геометрической формы значка при фокусе", "Внешний вид", SettingsPage.APPEARANCE, "rotation animation icon"),
+                                        SearchSettingItem("Выразительное свечение", "Мягкая подсветка фокуса карточек", "Внешний вид", SettingsPage.APPEARANCE, "glow expressive focus"),
+                                        SearchSettingItem("Анимированный фон", "Живое плавающее градиентное свечение", "Внешний вид", SettingsPage.APPEARANCE, "ambient canvas bg"),
+                                        SearchSettingItem("Стиль списка каналов", "Компактный, стандартный, плитка, сетка", "Внешний вид", SettingsPage.APPEARANCE, "list size grid card"),
+                                        SearchSettingItem("Размер шрифта", "Размер текста каналов и меню", "Внешний вид", SettingsPage.APPEARANCE, "font size text"),
+                                        SearchSettingItem("Номера каналов", "Отображать порядковые номера рядом с названием", "Внешний вид", SettingsPage.APPEARANCE, "channel numbers number"),
+                                        SearchSettingItem("Показывать часы", "Индикатор времени на экране", "Внешний вид", SettingsPage.APPEARANCE, "clock time show"),
+                                        SearchSettingItem("Положение часов", "Сверху слева, Сверху справа, Снизу слева, Снизу справа, Спрятать", "Внешний вид", SettingsPage.APPEARANCE, "clock position place hide"),
+                                        SearchSettingItem("Соотношение сторон", "По умолчанию, Заполнить, Растянуть, 16:9, 4:3", "Плеер", SettingsPage.PLAYER, "aspect ratio player 16:9"),
+                                        SearchSettingItem("Аппаратное декодирование", "Auto, Hardware, Software декодер", "Плеер", SettingsPage.PLAYER, "hardware decoder exoplayer"),
+                                        SearchSettingItem("Уровень буферизации", "Низкий, Средний, Высокий буфер", "Плеер", SettingsPage.PLAYER, "buffer stream network"),
+                                        SearchSettingItem("Информация о потоке", "Источник, разрешение, FPS, кодеки, битрейт", "Плеер", SettingsPage.PLAYER, "info resolution fps codec bitrate"),
+                                        SearchSettingItem("Автозапуск последнего канала", "Включать эфир при входе в приложение", "Плеер", SettingsPage.PLAYER, "autostart last channel"),
+                                        SearchSettingItem("Таймер сна", "Автоотключение через 15, 30, 60, 90 минут", "Плеер", SettingsPage.PLAYER, "sleep timer auto off"),
+                                        SearchSettingItem("Режим архива (Catchup)", "Auto, Flussonic, Shift, Append", "Категории", SettingsPage.CATEGORIES, "catchup archive epg"),
+                                        SearchSettingItem("Сортировка категорий", "По умолчанию, Алфавит, Сначала популярные", "Категории", SettingsPage.CATEGORIES, "group category sort order"),
+                                        SearchSettingItem("Скрывать ссылку плейлиста", "Скрыть URL у плейлиста в шапке главного экрана", "Навигация", SettingsPage.NAVIGATION, "hide url playlist link"),
+                                        SearchSettingItem("Поведение кнопки Назад", "Выход из приложения, открытие списка категорий", "Навигация", SettingsPage.NAVIGATION, "back button exit behavior"),
+                                        SearchSettingItem("Жесты свайпа громкости", "Управление громкостью свайпом по экрану", "Навигация", SettingsPage.NAVIGATION, "volume gesture swipe"),
+                                        SearchSettingItem("Wi-Fi Передача и бэкап", "Передача данных, паролей и настроек по локальной сети Wi-Fi", "Резервное копирование", SettingsPage.BACKUP, "wifi transfer backup sync passwords"),
+                                        SearchSettingItem("Резервное копирование и экспорт", "Сохранение и импорт настроек плейлистов", "Резервное копирование", SettingsPage.BACKUP, "backup export import json"),
+                                        SearchSettingItem("Проверить обновления", "Загрузка и установка свежих выпусков KitTV", "О приложении", SettingsPage.ABOUT, "update check github version release"),
+                                        SearchSettingItem("Плейлисты и EPG", "Управление источниками M3U и телепрограммой", "Плейлисты", SettingsPage.PLAYLISTS, "playlist m3u epg list")
+                                    )
+                                }
+
+                                val matchedItems = remember(q) {
+                                    allSearchItems.filter { item ->
+                                        item.title.lowercase().contains(q) ||
+                                                item.subtitle.lowercase().contains(q) ||
+                                                item.keywords.lowercase().contains(q) ||
+                                                item.pageName.lowercase().contains(q)
+                                    }
+                                }
+
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    item {
+                                        Text(
+                                            tr("Найдено результатов ({0}) для «{1}»", matchedItems.size, searchQuery),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        )
+                                    }
+
+                                    if (matchedItems.isEmpty()) {
+                                        item {
+                                            Text(
+                                                tr("Ничего не найдено по вашему запросу."),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(vertical = 12.dp)
+                                            )
+                                        }
+                                    } else {
+                                        items(matchedItems, key = { it.title }) { item ->
+                                            ActionItem(
+                                                icon = when (item.targetPage) {
+                                                    SettingsPage.PLAYLISTS -> Icons.Rounded.ListAlt
+                                                    SettingsPage.APPEARANCE -> Icons.Rounded.Palette
+                                                    SettingsPage.PLAYER -> Icons.Rounded.PlayCircle
+                                                    SettingsPage.WHEEL -> Icons.Rounded.DirectionsCar
+                                                    SettingsPage.CATEGORIES -> Icons.Rounded.Category
+                                                    SettingsPage.NAVIGATION -> Icons.Rounded.Navigation
+                                                    SettingsPage.BACKUP -> Icons.Rounded.Backup
+                                                    SettingsPage.ABOUT -> Icons.Rounded.Info
+                                                },
+                                                title = tr(item.title),
+                                                subtitle = "${tr(item.subtitle)} • ${tr(item.pageName)}",
+                                                onClick = {
+                                                    activePage = item.targetPage
+                                                    viewModel.updateSetting("last_settings_page", item.targetPage.name)
+                                                    searchQuery = ""
+                                                },
+                                                shapeName = badgeShape,
+                                                badgeColorName = badgeColor,
+                                                rotationEnabled = iconRotationEnabled
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (activePage == null) {
+                                // Main Category Grid Overview View
+                                LazyColumn(
+                                    state = mainListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    item {
+                                        val ready = playlists.any { it.enabled }
+                                        HeroCard(
+                                            ready = ready,
+                                            title = if (ready) "Всё готово" else "Почти готово",
+                                            subtitle = if (ready) "Отличная работа! Все службы настроены и готовы к работе."
+                                            else "Настройте плейлисты или EPG для полноценной работы.",
+                                            stats = listOf(
+                                                "Плейлисты" to "${playlists.count { it.enabled }}",
+                                                "EPG" to "${epgSources.count { it.enabled }}",
+                                                tr("Версия") to "6.2",
+                                                "Тема" to themeMode
+                                            ),
+                                            badgeShape = badgeShape,
+                                            badgeColorName = badgeColor,
+                                            rotationEnabled = iconRotationEnabled,
+                                            uiStyle = uiStyle
+                                        )
+                                    }
+
+                                    item {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            tr("Категории настроек"),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        )
+                                    }
+
+                                    items(SettingsPage.entries.toTypedArray()) { page ->
+                                        CategoryTile(
+                                            icon = page.icon,
+                                            title = tr(page.title),
+                                            subtitle = tr(page.subtitle),
+                                            badgeCount = when (page) {
+                                                SettingsPage.PLAYLISTS -> playlists.size
+                                                SettingsPage.CATEGORIES -> categories.size
+                                                else -> 0
+                                            },
+                                            onClick = {
+                                                activePage = page
+                                                viewModel.updateSetting("last_settings_page", page.name)
+                                            },
+                                            shapeName = badgeShape,
+                                            badgeColorName = badgeColor,
+                                            rotationEnabled = iconRotationEnabled,
+                                            uiStyle = uiStyle
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Detail Page View
+                                val page = activePage
+                                if (page != null) {
+                                    LazyColumn(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        when (page) {
+                                            SettingsPage.PLAYLISTS -> {
+                                                item {
+                                                    SettingsSection(
+                                                        title = "Плейлисты",
+                                                        subtitle = "Управление списком IPTV провайдеров"
+                                                    ) {
+                                                        playlists.forEach { playlist ->
+                                                            val displayUrl = if (hidePlaylistUrl || com.kraftplay.openiptv.model.isKitTvPlaylist(playlist.name, playlist.url, playlist.id)) "" else playlist.url
+                                                            PlaylistCard(
+                                                                name = playlist.name,
+                                                                url = displayUrl,
+                                                                selected = playlist.isSelected,
+                                                                channelCount = playlist.channelCount,
+                                                                enabled = playlist.enabled,
+                                                                hasPassword = !playlist.password.isNullOrBlank(),
+                                                                onSelect = {
+                                                                    if (!playlist.enabled) {
+                                                                        Toast.makeText(context, context.getString(R.string.playlist_disabled), Toast.LENGTH_SHORT).show()
+                                                                    } else if (!playlist.password.isNullOrBlank()) {
+                                                                        showPasswordPrompt = playlist
+                                                                        inputPass = ""
+                                                                        passError = false
+                                                                    } else {
+                                                                        viewModel.selectPlaylist(playlist.id)
+                                                                    }
+                                                                },
+                                                                onSettings = { editingPlaylist = playlist },
+                                                                onDelete = { viewModel.deletePlaylist(playlist.id) },
+                                                                badgeShape = badgeShape,
+                                                                badgeColor = badgeColor,
+                                                                iconRotationEnabled = iconRotationEnabled
+                                                            )
+                                                        }
+
+                                                        Spacer(Modifier.height(4.dp))
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            Button(
+                                                                onClick = { showAddPlaylistDialog = true; tempName = ""; tempUrl = "" },
+                                                                modifier = Modifier.weight(1f),
+                                                                shape = RoundedCornerShape(20.dp)
+                                                            ) {
+                                                                Icon(Icons.Default.Add, contentDescription = null)
+                                                                Spacer(Modifier.width(6.dp))
+                                                                Text(tr("Добавить M3U"))
+                                                            }
+                                                            Button(
+                                                                onClick = { showAddXtreamDialog = true; xtreamName = ""; xtreamServer = ""; xtreamUser = ""; xtreamPass = ""; xtreamOutput = "ts" },
+                                                                modifier = Modifier.weight(1f),
+                                                                shape = RoundedCornerShape(20.dp),
+                                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
+                                                            ) {
+                                                                Icon(Icons.Default.Dns, contentDescription = null)
+                                                                Spacer(Modifier.width(6.dp))
+                                                                Text(tr("Добавить Xtream"))
+                                                            }
+                                                            OutlinedButton(
+                                                                onClick = { playlists.firstOrNull { it.isSelected && it.enabled }?.let { viewModel.loadPlaylist(it.url) } },
+                                                                shape = RoundedCornerShape(20.dp)
+                                                            ) {
+                                                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                                            }
+                                                        }
+
+                                                        Spacer(Modifier.height(4.dp))
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            OutlinedButton(
+                                                                onClick = { showWifiDeviceTransfer = true },
+                                                                modifier = Modifier.weight(1f),
+                                                                shape = RoundedCornerShape(20.dp)
+                                                            ) {
+                                                                Icon(Icons.Default.Wifi, contentDescription = null)
+                                                                Spacer(Modifier.width(6.dp))
+                                                                Text(tr("Передача по Wi-Fi"))
+                                                            }
+                                                            OutlinedButton(
+                                                                onClick = {
+                                                                    if (playlistFilePicker != null) {
+                                                                        runCatching { playlistFilePicker.launch(arrayOf("*/*")) }
+                                                                    }
+                                                                },
+                                                                modifier = Modifier.weight(1f),
+                                                                shape = RoundedCornerShape(20.dp)
+                                                            ) {
+                                                                Icon(Icons.Default.Upload, contentDescription = null)
+                                                                Spacer(Modifier.width(6.dp))
+                                                                Text(tr("Импорт из файла"))
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                item {
+                                                    val formattedEpgStatus = when {
+                                                        epgStatus == "LOADING" -> context.getString(R.string.epg_loading_status)
+                                                        epgStatus == "CLEARING" -> context.getString(R.string.epg_clearing)
+                                                        epgStatus == "CLEARED" -> context.getString(R.string.epg_cleared)
+                                                        epgStatus == "EPG_UPDATED" -> context.getString(R.string.epg_updated)
+                                                        epgStatus.startsWith("LOADED:") -> {
+                                                            val parts = epgStatus.split(":")
+                                                            val count = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                                                            val pct = parts.getOrNull(2) ?: "100%"
+                                                            context.getString(R.string.epg_programs_loaded, count, pct)
+                                                        }
+                                                        else -> epgStatus
+                                                    }
+
+                                                    SettingsSection(
+                                                        title = "Источники EPG (Телепрограмма)",
+                                                        subtitle = formattedEpgStatus.ifBlank { "Синхронизация программ телепередач" }
+                                                    ) {
+                                                        epgSources.forEach { source ->
+                                                            EpgCard(
+                                                                name = source.name,
+                                                                url = source.url,
+                                                                enabled = source.enabled,
+                                                                hasPassword = !source.password.isNullOrBlank(),
+                                                                onSettings = { editingEpgSource = source },
+                                                                onDelete = { viewModel.deleteEpgSource(source.id) },
+                                                                badgeShape = badgeShape,
+                                                                badgeColor = badgeColor,
+                                                                iconRotationEnabled = iconRotationEnabled
+                                                            )
+                                                        }
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Update,
+                                                            title = "Автообновление EPG",
+                                                            subtitle = "Периодичность проверки телепрограммы",
+                                                            options = listOf(
+                                                                "On launch" to "При запуске",
+                                                                "12 hours" to "Каждые 12 часов",
+                                                                "24 hours" to "Каждые 24 часа",
+                                                                "2 days" to "Каждые 2 дня",
+                                                                "3 days" to "Каждые 3 дня",
+                                                                "Off" to "Выключено"
+                                                            ),
+                                                            selected = epgUpdateInterval,
+                                                            onSelect = { viewModel.updateSetting("epg_update_interval", it) },
+                                                            shapeName = badgeShape,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        val epgOffsetVal by viewModel.epgTimeOffsetHours.collectAsState()
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Schedule,
+                                                            title = "Смещение времени EPG (Часы)",
+                                                            subtitle = "Корректировка времени телепрограммы (+/- часы)",
+                                                            options = listOf(
+                                                                "-6" to "-6 ч",
+                                                                "-3" to "-3 ч",
+                                                                "-2" to "-2 ч",
+                                                                "-1" to "-1 ч",
+                                                                "0" to "0 ч (Авто)",
+                                                                "1" to "+1 ч",
+                                                                "2" to "+2 ч",
+                                                                "3" to "+3 ч",
+                                                                "6" to "+6 ч"
+                                                            ),
+                                                            selected = epgOffsetVal.toString(),
+                                                            onSelect = { viewModel.updateSetting("epg_time_offset_hours", it.toIntOrNull() ?: 0) },
+                                                            shapeName = badgeShape,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        Spacer(Modifier.height(4.dp))
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            Button(
+                                                                onClick = { showAddEpgDialog = true; tempName = ""; tempUrl = "" },
+                                                                modifier = Modifier.weight(1f),
+                                                                shape = RoundedCornerShape(20.dp)
+                                                            ) {
+                                                                Icon(Icons.Default.Add, contentDescription = null)
+                                                                Spacer(Modifier.width(6.dp))
+                                                                Text(tr("Добавить EPG"))
+                                                            }
+                                                            OutlinedButton(
+                                                                onClick = { viewModel.refreshAllEpg(force = true) },
+                                                                shape = RoundedCornerShape(20.dp),
+                                                                enabled = !isEpgLoading
+                                                            ) {
+                                                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                                            }
+                                                        }
+
+                                                        Spacer(Modifier.height(4.dp))
+                                                        val sizeText = String.format(java.util.Locale.US, "%.1f MB", epgDbSize)
+                                                        OutlinedButton(
+                                                            onClick = { viewModel.clearAllEpg() },
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            shape = RoundedCornerShape(20.dp),
+                                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                                contentColor = MaterialTheme.colorScheme.error
+                                                            )
+                                                        ) {
+                                                            Icon(Icons.Default.Delete, contentDescription = null)
+                                                            Spacer(Modifier.width(6.dp))
+                                                            Text(tr("Очистить EPG кэш ({0})", sizeText))
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsPage.APPEARANCE -> {
+                                                item {
+                                                    SettingsSection(title = "Язык и дизайн") {
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Language,
+                                                            title = "Язык приложения",
+                                                            subtitle = "Выберите язык отображения интерфейса",
+                                                            options = listOf(
+                                                                "system" to "Как в системе",
+                                                                "ru" to "Русский",
+                                                                "en" to "English"
+                                                            ),
+                                                            selected = language,
+                                                            onSelect = { viewModel.updateSetting("language", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled,
+                                                            uiStyle = uiStyle
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Style,
+                                                            title = "Стиль UI",
+                                                            subtitle = "Оформление поверхностей и карточек",
+                                                            options = listOf(
+                                                                "Material3" to "Material You 3",
+                                                                "LiquidGlass" to "Liquid Glass"
+                                                            ),
+                                                            selected = uiStyle,
+                                                            onSelect = { viewModel.updateSetting("ui_style", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled,
+                                                            uiStyle = uiStyle
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Category,
+                                                            title = "Форма значков Material You 3",
+                                                            subtitle = "Форма фонового геометрического значка рядом с названием",
+                                                            options = listOf(
+                                                                "Cookie" to "Печенька",
+                                                                "Clover" to "Клевер",
+                                                                "Burst" to "Вспышка",
+                                                                "Scallop" to "Волна",
+                                                                "Sunny" to "Солнце",
+                                                                "Star" to "Звезда",
+                                                                "Pill" to "Капсула",
+                                                                "Teardrop" to "Капля",
+                                                                "Pentagon" to "Пятиугольник",
+                                                                "Hexagon" to "Шестиугольник",
+                                                                "Octagon" to "Восьмиугольник",
+                                                                "Circle" to "Круг",
+                                                                "Square" to "Квадрат",
+                                                                "Diamond" to "Ромб"
+                                                            ),
+                                                            selected = badgeShape,
+                                                            onSelect = { viewModel.updateSetting("badge_shape", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Palette,
+                                                            title = "Тема",
+                                                            subtitle = "Цветовая палитра приложения",
+                                                            options = listOf(
+                                                                "Light" to "Светлая",
+                                                                "Dark" to "Тёмная",
+                                                                "AMOLED" to "AMOLED",
+                                                                "Halloween" to "Хеллоуин",
+                                                                "Winter" to "Зима"
+                                                            ),
+                                                            selected = themeMode,
+                                                            onSelect = { viewModel.updateSetting("theme_mode", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.ColorLens,
+                                                            title = "Цвет акцента",
+                                                            subtitle = "Основной акцентный цвет кнопок и переключателей",
+                                                            options = listOf(
+                                                                "Blue" to "Синий",
+                                                                "Green" to "Зеленый",
+                                                                "Red" to "Красный",
+                                                                "Purple" to "Фиолетовый",
+                                                                "Orange" to "Оранжевый",
+                                                                "Pink" to "Розовый",
+                                                                "Cyan" to "Бирюзовый"
+                                                            ),
+                                                            selected = accentColor,
+                                                            onSelect = { viewModel.updateSetting("accent_color", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Palette,
+                                                            title = "Цвет панелей и карточек",
+                                                            subtitle = "Фоновый оттенок информационных карточек и диалогов",
+                                                            options = listOf(
+                                                                "Auto" to "Авто",
+                                                                "Dark Blue" to "Синий",
+                                                                "Graphite" to "Графит",
+                                                                "Deep Purple" to "Фиолетовый",
+                                                                "Midnight" to "Полуночный",
+                                                                "Emerald" to "Изумрудный"
+                                                            ),
+                                                            selected = panelColor,
+                                                            onSelect = { viewModel.updateSetting("panel_color", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Badge,
+                                                            title = "Цвет бейджиков",
+                                                            subtitle = "Оттенок крутящихся значков и иконок разделов",
+                                                            options = listOf(
+                                                                "Purple" to "Фиолетовый",
+                                                                "Cyan" to "Бирюзовый",
+                                                                "Gold" to "Золотой",
+                                                                "Lime" to "Лаймовый",
+                                                                "Orange" to "Оранжевый",
+                                                                "Pink" to "Розовый",
+                                                                "Red" to "Красный",
+                                                                "Blue" to "Синий",
+                                                                "Green" to "Зеленый"
+                                                            ),
+                                                            selected = badgeColor,
+                                                            onSelect = { viewModel.updateSetting("badge_color", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+
+                                                item {
+                                                    SettingsSection(title = "Анимация и эффекты Material You 3") {
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.ChangeCircle,
+                                                            title = "Анимация поворота значков",
+                                                            subtitle = "Красивое вращение геометрических значков при нажатии",
+                                                            checked = iconRotationEnabled,
+                                                            onCheckedChange = { viewModel.updateSetting("icon_rotation_enabled", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.AutoAwesome,
+                                                            title = "Подсветка фокуса карточек",
+                                                            subtitle = "Светящийся контур при нажатии или фокусе",
+                                                            checked = expressiveGlow,
+                                                            onCheckedChange = { viewModel.updateSetting("expressive_glow", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.BlurOn,
+                                                            title = tr("Размытие при движении (Motion Blur)"),
+                                                            subtitle = tr("Кинематографичный эффект размытия элементов при динамичной прокрутке"),
+                                                            checked = motionBlur,
+                                                            onCheckedChange = { viewModel.updateSetting("motion_blur", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.BlurOn,
+                                                            title = "Анимированный фоновый свет",
+                                                            subtitle = "Плавающие мягкие градиентные фигуры на фоне",
+                                                            checked = ambientCanvas,
+                                                            onCheckedChange = { viewModel.updateSetting("ambient_canvas", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        SliderItem(
+                                                            icon = Icons.Rounded.RoundedCorner,
+                                                            title = "Закругление карточек",
+                                                            value = cardCornerRadius.toFloat(),
+                                                            range = 8f..32f,
+                                                            format = { "${it.toInt()} dp" },
+                                                            onCommit = { viewModel.updateSetting("card_corner_radius", it.toInt()) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        SliderItem(
+                                                            icon = Icons.Rounded.TouchApp,
+                                                            title = "Сила отклика нажатия (Scale)",
+                                                            value = springScale,
+                                                            range = 1.00f..1.15f,
+                                                            format = { String.format(Locale.US, "%.2fx", it) },
+                                                            onCommit = { viewModel.updateSetting("spring_scale", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.LinearScale,
+                                                            title = "Стиль прогресса EPG",
+                                                            subtitle = "Внешний вид полосы текущей передачи",
+                                                            options = listOf(
+                                                                "Wavy" to "Волнистый",
+                                                                "Glow" to "Светящийся",
+                                                                "Solid" to "Сплошной"
+                                                            ),
+                                                            selected = epgProgressStyle,
+                                                            onSelect = { viewModel.updateSetting("epg_progress_style", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Layers,
+                                                            title = "Стиль стекла плеера",
+                                                            subtitle = "Оформление инфопанели при просмотре",
+                                                            options = listOf(
+                                                                "Dark Glass" to "Тёмное стекло",
+                                                                "OLED Black" to "AMOLED Черный",
+                                                                "Transparent" to "Прозрачный"
+                                                            ),
+                                                            selected = playerGlassTint,
+                                                            onSelect = { viewModel.updateSetting("player_glass_tint", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+
+                                                item {
+                                                    SettingsSection(title = "Списки и шрифты") {
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.GridView,
+                                                            title = "Размер элементов списка",
+                                                            subtitle = "Вариант отображения карточек каналов",
+                                                            options = listOf(
+                                                                "SimpleList" to "Простой список",
+                                                                "CompactList" to "Компактный",
+                                                                "SideBySide" to "Рядом",
+                                                                "LargeCards" to "Большие карточки"
+                                                            ),
+                                                            selected = listSize,
+                                                            onSelect = { viewModel.updateSetting("list_size", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        SliderItem(
+                                                            icon = Icons.Rounded.FormatSize,
+                                                            title = "Размер шрифта",
+                                                            value = fontSize,
+                                                            range = 10f..24f,
+                                                            format = { "${it.toInt()} sp" },
+                                                            onCommit = { viewModel.updateSetting("font_size", it.toInt()) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.FormatListNumbered,
+                                                            title = "Показывать номера каналов",
+                                                            subtitle = "Отображать порядковые номера каналов в списке",
+                                                            checked = showChannelNumbers,
+                                                            onCheckedChange = { viewModel.updateSetting("show_channel_numbers", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.Schedule,
+                                                            title = "Показывать часы",
+                                                            subtitle = "Отображать часы на панели плеера",
+                                                            checked = showClock,
+                                                            onCheckedChange = { viewModel.updateSetting("show_clock", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        if (showClock) {
+                                                            ChoiceItem(
+                                                                icon = Icons.Rounded.Place,
+                                                                title = "Положение часов",
+                                                                subtitle = "Угол экрана для индикатора времени",
+                                                                options = listOf(
+                                                                    "Top left" to "Сверху слева",
+                                                                    "Top right" to "Сверху справа",
+                                                                    "Bottom left" to "Снизу слева",
+                                                                    "Bottom right" to "Снизу справа"
+                                                                ),
+                                                                selected = clockPosition,
+                                                                onSelect = { viewModel.updateSetting("clock_position", it) },
+                                                                shapeName = badgeShape,
+                                                                badgeColorName = badgeColor,
+                                                                rotationEnabled = iconRotationEnabled
+                                                            )
+                                                        }
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.ViewDay,
+                                                            title = "Расположение панели управления",
+                                                            subtitle = "Положение панели с названием, плейлистами и кнопками",
+                                                            options = listOf(
+                                                                "Top" to "Вверху",
+                                                                "Bottom" to "Внизу",
+                                                                "Left" to "Слева",
+                                                                "Right" to "Справа"
+                                                            ),
+                                                            selected = topBarPosition,
+                                                            onSelect = { viewModel.updateSetting("top_bar_position", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.Code,
+                                                            title = "Своя тема (JSON)",
+                                                            subtitle = "Настройка пользовательской темы JSON",
+                                                            onClick = { customJsonText = customThemeJson; showCustomUiDialog = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsPage.PLAYER -> {
+                                                item {
+                                                    SettingsSection(title = "Воспроизведение и декодирование") {
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.AspectRatio,
+                                                            title = "Соотношение сторон",
+                                                            subtitle = "Масштабирование видео на экране",
+                                                            options = listOf(
+                                                                "Fit" to "По размеру",
+                                                                "Fill" to "Заполнить",
+                                                                "16:9" to "16:9",
+                                                                "4:3" to "4:3"
+                                                            ),
+                                                            selected = aspectRatioMode,
+                                                            onSelect = { viewModel.updateSetting("aspect_ratio_mode", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Hardware,
+                                                            title = "Аппаратный декодер",
+                                                            subtitle = "Настройка декодирования видеопотока",
+                                                            options = listOf(
+                                                                "Auto" to "Авто",
+                                                                "HW" to "Аппаратный (HW)",
+                                                                "SW" to "Программный (SW)"
+                                                            ),
+                                                            selected = hardwareDecoder,
+                                                            onSelect = { viewModel.updateSetting("hardware_decoder", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.AltRoute,
+                                                            title = "Автопереключение на резервные зеркала",
+                                                            subtitle = "При сбое видеопотока автоматически искать рабочее зеркало в других плейлистах",
+                                                            checked = autoFallbackStreams,
+                                                            onCheckedChange = { viewModel.updateSetting("auto_fallback_streams", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Speed,
+                                                            title = "Буферизация",
+                                                            subtitle = "Размер сетевого буфера для стабильности потока",
+                                                            options = listOf(
+                                                                "Low" to "Низкая",
+                                                                "Standard" to "Стандартная",
+                                                                "High" to "Высокая"
+                                                            ),
+                                                            selected = bufferingLevel,
+                                                            onSelect = { viewModel.updateSetting("buffering_level", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        val enableChannelPreviewVal by viewModel.enableChannelPreview.collectAsState()
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.Tv,
+                                                            title = "Предпросмотр канала при наведении фокуса",
+                                                            subtitle = "Показывать мини-плеер и телепрограмму справа при наведении фокуса на канал",
+                                                            checked = enableChannelPreviewVal,
+                                                            onCheckedChange = { viewModel.updateSetting("enable_channel_preview", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        if (enableChannelPreviewVal) {
+                                                            val enablePreviewAudioVal by viewModel.enablePreviewAudio.collectAsState()
+                                                            ToggleItem(
+                                                                icon = if (enablePreviewAudioVal) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                                                                title = "Звук в предпросмотре",
+                                                                subtitle = "Воспроизводить звук телепередачи при предпросмотре канала",
+                                                                checked = enablePreviewAudioVal,
+                                                                onCheckedChange = { viewModel.updateSetting("enable_preview_audio", it) },
+                                                                shapeName = badgeShape,
+                                                                badgeColorName = badgeColor,
+                                                                rotationEnabled = iconRotationEnabled
+                                                            )
+                                                        }
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Timer,
+                                                            title = "Таймер сна",
+                                                            subtitle = "Автоматическое выключение плеера по таймеру",
+                                                            options = listOf(
+                                                                "0" to "Выключено",
+                                                                "15" to "15 мин",
+                                                                "30" to "30 мин",
+                                                                "60" to "60 мин"
+                                                            ),
+                                                            selected = sleepMinutes.toString(),
+                                                            onSelect = { viewModel.sleepTimer.value = it.toIntOrNull() ?: 0 },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+
+                                                item {
+                                                    SettingsSection(title = "Параметры инфопанели") {
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.Dns,
+                                                            title = "Показывать источник",
+                                                            subtitle = "Имя плейлиста или имя сервера в строке информации",
+                                                            checked = showSource,
+                                                            onCheckedChange = { viewModel.updateSetting("show_source", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.HighQuality,
+                                                            title = "Показывать разрешение",
+                                                            subtitle = "Разрешение видеопотока",
+                                                            checked = showResolution,
+                                                            onCheckedChange = { viewModel.updateSetting("show_resolution", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.SlowMotionVideo,
+                                                            title = "Показывать FPS",
+                                                            subtitle = "Частота кадров в секунду",
+                                                            checked = showFps,
+                                                            onCheckedChange = { viewModel.updateSetting("show_fps", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.MovieFilter,
+                                                            title = "Показывать кодеки",
+                                                            subtitle = "Тип видео и аудио кодека в плеере",
+                                                            checked = showCodecs,
+                                                            onCheckedChange = { viewModel.updateSetting("show_codecs", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.GraphicEq,
+                                                            title = "Показывать битрейт",
+                                                            subtitle = "Битрейт потока в килобитах",
+                                                            checked = showBitrate,
+                                                            onCheckedChange = { viewModel.updateSetting("show_bitrate", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.DisplaySettings,
+                                                            title = "Формат разрешения",
+                                                            subtitle = "Отображение качества в пикселях или метках",
+                                                            options = listOf(
+                                                                "Dimensions" to "Размерность (1920x1080)",
+                                                                "Labels" to "Метка (FHD, 4K)"
+                                                            ),
+                                                            selected = resFormat,
+                                                            onSelect = { viewModel.updateSetting("resolution_format", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.PlayArrow,
+                                                            title = "Автозапуск последнего канала",
+                                                            subtitle = "Запускать воспроизведение при открытии приложения",
+                                                            checked = autoStartLast,
+                                                            onCheckedChange = { viewModel.updateSetting("auto_start_last", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.ScreenRotation,
+                                                            title = "Принудительный ландшафт",
+                                                            subtitle = "Фиксирует альбомный режим в плеере",
+                                                            checked = forceLandscape,
+                                                            onCheckedChange = { viewModel.updateSetting("force_landscape", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.PictureInPicture,
+                                                            title = "Фоновое воспроизведение",
+                                                            subtitle = "Продолжать воспроизведение при сворачивании (PiP)",
+                                                            checked = backgroundPlayback,
+                                                            onCheckedChange = { viewModel.updateSetting("background_playback", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsPage.WHEEL -> {
+                                                item {
+                                                    SettingsSection(title = "Кнопки управления на руле") {
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.SkipNext,
+                                                            title = "Кнопка «Следующий трек» (Next)",
+                                                            subtitle = "Действие при нажатии кнопки Next на руле",
+                                                            options = listOf(
+                                                                "NextChannel" to "Следующий канал",
+                                                                "Skip10" to "Вперёд на 10 сек",
+                                                                "Skip30" to "Вперёд на 30 сек",
+                                                                "Skip60" to "Вперёд на 1 мин"
+                                                            ),
+                                                            selected = wheelNextAction,
+                                                            onSelect = { viewModel.updateSetting("wheel_next_action", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.SkipPrevious,
+                                                            title = "Кнопка «Предыдущий трек» (Prev)",
+                                                            subtitle = "Действие при нажатии кнопки Prev на руле",
+                                                            options = listOf(
+                                                                "PrevChannel" to "Предыдущий канал",
+                                                                "Rewind10" to "Назад на 10 сек",
+                                                                "Rewind30" to "Назад на 30 сек",
+                                                                "Rewind60" to "Назад на 1 мин"
+                                                            ),
+                                                            selected = wheelPrevAction,
+                                                            onSelect = { viewModel.updateSetting("wheel_prev_action", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.KeyboardArrowUp,
+                                                            title = "Кнопка «Канал вверх» (Channel Up)",
+                                                            subtitle = "Действие при переключении каналов вверх на руле",
+                                                            options = listOf(
+                                                                "NextChannel" to "Следующий канал",
+                                                                "PrevChannel" to "Предыдущий канал",
+                                                                "Skip10" to "Вперёд на 10 сек"
+                                                            ),
+                                                            selected = wheelChannelUpAction,
+                                                            onSelect = { viewModel.updateSetting("wheel_channel_up_action", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.KeyboardArrowDown,
+                                                            title = "Кнопка «Канал вниз» (Channel Down)",
+                                                            subtitle = "Действие при переключении каналов вниз на руле",
+                                                            options = listOf(
+                                                                "PrevChannel" to "Предыдущий канал",
+                                                                "NextChannel" to "Следующий канал",
+                                                                "Rewind10" to "Назад на 10 сек"
+                                                            ),
+                                                            selected = wheelChannelDownAction,
+                                                            onSelect = { viewModel.updateSetting("wheel_channel_down_action", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.PlayArrow,
+                                                            title = "Кнопка «Пауза / Плей» (Play/Pause)",
+                                                            subtitle = "Действие при нажатии кнопки Play/Pause на руле",
+                                                            options = listOf(
+                                                                "PlayPause" to "Воспроизведение / Пауза",
+                                                                "Mute" to "Вкл / Выкл звук",
+                                                                "Reload" to "Перезапустить поток"
+                                                            ),
+                                                            selected = wheelPlayPauseAction,
+                                                            onSelect = { viewModel.updateSetting("wheel_play_pause_action", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+
+                                                item {
+                                                    SettingsSection(title = "Параметры работы в авто") {
+                                                        val isCompanionInstalled = remember { com.kraftplay.openiptv.auto.CompanionInstaller.isCompanionInstalled(context) }
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.GetApp,
+                                                            title = tr("Установить OpenCompanion (APK)"),
+                                                            subtitle = if (isCompanionInstalled) tr("OpenCompanion установлен (автономное приложение)") else tr("Нажмите, чтобы установить отдельное приложение OpenCompanion для 100% отображения во весь экран без рамок AA"),
+                                                            onClick = {
+                                                                if (!com.kraftplay.openiptv.auto.CompanionInstaller.canInstallApks(context)) {
+                                                                    Toast.makeText(context, tr("Разрешите установку из неизвестных источников"), Toast.LENGTH_LONG).show()
+                                                                    com.kraftplay.openiptv.auto.CompanionInstaller.openUnknownSourcesSettings(context)
+                                                                } else {
+                                                                    Toast.makeText(context, tr("Запуск установки OpenCompanion..."), Toast.LENGTH_SHORT).show()
+                                                                    com.kraftplay.openiptv.auto.CompanionInstaller.installCompanionApk(context)
+                                                                }
+                                                            },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.PlayArrow,
+                                                            title = "Автозапуск в авто",
+                                                            subtitle = "Автоматически воспроизводить последний канал при подключении к автомобилю",
+                                                            checked = carAutostartEnabled,
+                                                            onCheckedChange = { viewModel.updateSetting("car_autostart_enabled", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.PictureInPicture,
+                                                            title = "Фоновый звук в авто",
+                                                            subtitle = "Продолжать воспроизведение звука при сворачивании плеера на магнитоле",
+                                                            checked = backgroundPlayback,
+                                                            onCheckedChange = { viewModel.updateSetting("background_playback", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+
+                                                item {
+                                                    SettingsSection(title = "Управление касаниями (OpenMirror)") {
+                                                        val isTouchEnabled = com.kraftplay.openiptv.auto.TouchInjectionService.isEnabled()
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.TouchApp,
+                                                            title = "Специальные возможности (Тач-управление)",
+                                                            subtitle = if (isTouchEnabled) "Доступ включен — нажатия с магнитолы работают" else "Включите OpenIPTV в Спец. возможностях для управления с экрана авто",
+                                                            onClick = {
+                                                                runCatching {
+                                                                    context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                                    })
+                                                                }
+                                                            },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsPage.CATEGORIES -> {
+                                                item {
+                                                    SettingsSection(title = "Отображение категорий") {
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.Folder,
+                                                            title = tr("Режим категорий"),
+                                                            subtitle = tr("Внешний вид списка категорий на главном экране"),
+                                                            options = listOf(
+                                                                "Folders" to tr("Папки"),
+                                                                "Chips" to tr("Чипы"),
+                                                                "Tabs" to tr("Вкладки"),
+                                                                "Dropdown" to tr("Выпадающий список"),
+                                                                "Sidebar" to tr("Боковая панель")
+                                                            ),
+                                                            selected = catDisplayMode,
+                                                            onSelect = { viewModel.setCategoryDisplayMode(it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.SortByAlpha,
+                                                            title = "Сортировка групп",
+                                                            subtitle = "Порядок категорий в списке",
+                                                            options = listOf(
+                                                                "Provider" to "По провайдеру",
+                                                                "Alphabetical" to "По алфавиту"
+                                                            ),
+                                                            selected = groupSortOrder,
+                                                            onSelect = { viewModel.updateSetting("group_sort_order", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.History,
+                                                            title = "Режим архива (Catchup)",
+                                                            subtitle = "Настройки формата ссылок для просмотра архива телепередач",
+                                                            options = listOf(
+                                                                "Auto" to "Auto",
+                                                                "Default" to "Default",
+                                                                "Append" to "Append",
+                                                                "Shift" to "Shift"
+                                                            ),
+                                                            selected = catchupMode,
+                                                            onSelect = { viewModel.updateSetting("catchup_mode", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.VisibilityOff,
+                                                            title = "Управление категориями",
+                                                            subtitle = "Скрытие и показ групп каналов",
+                                                            onClick = { showCategoryDialog = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.TvOff,
+                                                            title = "Управление каналами",
+                                                            subtitle = "Скрытие отдельных каналов из списка",
+                                                            onClick = { showChannelDialog = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsPage.NAVIGATION -> {
+                                                item {
+                                                    SettingsSection(title = "Управление и ссылки") {
+                                                        ChoiceItem(
+                                                            icon = Icons.Rounded.ArrowBack,
+                                                            title = "Действие кнопки Назад",
+                                                            subtitle = "Поведение при нажатии системы Назад на главном экране",
+                                                            options = listOf(
+                                                                "Exit" to "Выход",
+                                                                "Back to list" to "Возврат к списку",
+                                                                "Double press to exit" to "Дважды нажать для выхода"
+                                                            ),
+                                                            selected = backBehavior,
+                                                            onSelect = { viewModel.updateSetting("back_behavior", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.SwipeVertical,
+                                                            title = "Жесты управления",
+                                                            subtitle = "Жесты свайпа для громкости и яркости",
+                                                            checked = volumeGestureEnabled,
+                                                            onCheckedChange = { viewModel.updateSetting("volume_gesture_enabled", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.LinkOff,
+                                                            title = "Скрывать URL плейлиста",
+                                                            subtitle = "Скрывать прямые ссылки на плейлист в интерфейсе",
+                                                            checked = hidePlaylistUrl,
+                                                            onCheckedChange = { viewModel.updateSetting("hide_playlist_url", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsPage.BACKUP -> {
+                                                item {
+                                                    SettingsSection(title = tr("Резервная копия, сеть и QR-коды")) {
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.QrCodeScanner,
+                                                            title = tr("Принять настройки по QR-коду (Сканировать)"),
+                                                            subtitle = tr("Включить мини-камеру для сканирования и импорта ВСЕХ настроек, плейлистов и EPG"),
+                                                            onClick = {
+                                                                qrScannerTitle = tr("Принять настройки по QR-коду (Сканировать)")
+                                                                showQrScannerDialog = true
+                                                            },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.QrCodeScanner,
+                                                            title = tr("Принять настройки по QR-коду (Показать QR)"),
+                                                            subtitle = tr("Показать QR-код для получения ВСЕХ настроек, плейлистов и EPG со второго устройства"),
+                                                            onClick = { showReceiveQrDialog = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.QrCode,
+                                                            title = tr("Отдать настройки по QR-коду (Показать)"),
+                                                            subtitle = tr("Сгенерировать QR-код для передачи ВСЕХ настроек, плейлистов и EPG на другое устройство"),
+                                                            onClick = { showQrExportDialog = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.QrCodeScanner,
+                                                            title = tr("Отдать настройки по QR-коду (Сканировать)"),
+                                                            subtitle = tr("Сканировать QR-код второго устройства для автоматической отправки ему ВСЕХ настроек, плейлистов и EPG"),
+                                                            onClick = {
+                                                                qrScannerTitle = tr("Отдать настройки по QR-коду (Сканировать)")
+                                                                showQrScannerDialog = true
+                                                            },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.FileUpload,
+                                                            title = "Экспорт настроек (Текст)",
+                                                            subtitle = "Скопировать резервную копию в буфер обмена",
+                                                            onClick = {
+                                                                val json = viewModel.exportBackupJson()
+                                                                clipboardManager.setText(AnnotatedString(json))
+                                                                Toast.makeText(context, tr("Резервная копия скопирована"), Toast.LENGTH_SHORT).show()
+                                                            },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.FileDownload,
+                                                            title = "Импорт настроек (Текст)",
+                                                            subtitle = "Восстановить настройки из текста JSON",
+                                                            onClick = { showImportDialog = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.Wifi,
+                                                            title = "Передача по WIFI и QR-коду",
+                                                            subtitle = "Передача настроек между устройствами по локальной сети или QR",
+                                                            onClick = { showWifiDeviceTransfer = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.CleaningServices,
+                                                            title = "Очистить кэш",
+                                                            subtitle = "Освободить временные файлы без удаления плейлистов и настроек",
+                                                            onClick = { showClearCacheDialog = true },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            SettingsPage.ABOUT -> {
+                                                item {
+                                                    SettingsSection(title = "Сообщество и обновления") {
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.Send,
+                                                            title = "Telegram",
+                                                            subtitle = "Официальный канал и чат поддержки",
+                                                            onClick = { openExternalLink(context, "https://t.me/+IB-WMBTo7ZxkNmZi") },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.Code,
+                                                            title = "GitHub",
+                                                            subtitle = "Исходный код проекта OpenIPTV",
+                                                            onClick = { openExternalLink(context, "https://github.com/redmi9cnfc/OpenIPTVApp") },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.SystemUpdate,
+                                                            title = if (checkingUpdate) "Проверка обновлений..." else "Проверить обновления",
+                                                            subtitle = "Загрузка и установка свежих выпусков KitTV",
+                                                            onClick = {
+                                                                if (!checkingUpdate) {
+                                                                    checkingUpdate = true
+                                                                    scope.launch(Dispatchers.IO) {
+                                                                        val result = runCatching {
+                                                                            fun readUrl(url: String): Pair<Int, String> {
+                                                                                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                                                                                    connectTimeout = 20000
+                                                                                    readTimeout = 25000
+                                                                                    requestMethod = "GET"
+                                                                                    setRequestProperty("Accept", "application/vnd.github+json, text/html;q=0.9, */*;q=0.8")
+                                                                                    setRequestProperty("User-Agent", "OpenIPTVApp-Updater/1.0")
+                                                                                    instanceFollowRedirects = true
+                                                                                }
+                                                                                return try {
+                                                                                    conn.responseCode to (conn.inputStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty())
+                                                                                } finally { conn.disconnect() }
+                                                                            }
+                                                                            val api = readUrl("https://api.github.com/repos/redmi9cnfc/OpenIPTVApp/releases/latest")
+                                                                            var apk: String? = null
+                                                                            var tag = "latest"
+                                                                            if (api.first in 200..299) {
+                                                                                val obj = org.json.JSONObject(api.second)
+                                                                                tag = obj.optString("tag_name", "latest")
+                                                                                val body = obj.optString("body", "")
+                                                                                val assets = obj.optJSONArray("assets")
+                                                                                if (assets != null) {
+                                                                                    for (i in 0 until assets.length()) {
+                                                                                        val asset = assets.optJSONObject(i) ?: continue
+                                                                                        val u = asset.optString("browser_download_url")
+                                                                                        if (asset.optString("name").endsWith(".apk", true) && u.startsWith("https://")) {
+                                                                                            apk = u; break
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                                if (apk.isNullOrBlank()) throw IllegalStateException("APK not found")
+                                                                                Triple(tag, apk, body)
+                                                                            } else throw IllegalStateException("HTTP ${api.first}")
+                                                                        }
+                                                                        withContext(Dispatchers.Main) {
+                                                                            checkingUpdate = false
+                                                                            result.onSuccess { pendingUpdate = it }
+                                                                                .onFailure { Toast.makeText(context, "Update check: ${it.localizedMessage}", Toast.LENGTH_LONG).show() }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.DeleteForever,
+                                                            title = "Очистить данные приложения",
+                                                            subtitle = "Сброс всех сохраненных плейлистов и EPG",
+                                                            onClick = { viewModel.clearData() },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ActionItem(
+                                                            icon = Icons.Rounded.Info,
+                                                            title = tr("Версия {0}", "6.2"),
+                                                            subtitle = "OpenIPTV • Material You 3 Expressive",
+                                                            onClick = {},
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (topBarPosition == "Right") {
+                                settingsBarVertical()
+                            }
+                        }
+                    }
+                }
+
+                // Dialogs
+                if (editingPlaylist != null) {
+                    val target = editingPlaylist!!
+                    val isKitTv = com.kraftplay.openiptv.model.isKitTvPlaylist(target.name, target.url, target.id)
+                    ItemSettingsDialog(
+                        title = tr("Настройки плейлиста"),
+                        name = target.name,
+                        url = if (isKitTv) "" else target.url,
+                        enabled = target.enabled,
+                        password = target.password ?: "",
+                        autoUpdateInterval = target.autoUpdateInterval,
+                        userAgent = target.userAgent ?: "",
+                        onDismiss = { editingPlaylist = null },
+                        onSave = { name: String, url: String, enabled: Boolean, pass: String, interval: String, userAgent: String ->
+                            val finalUrl = if (isKitTv && url.isBlank()) target.url else url
+                            viewModel.updatePlaylist(
+                                target.copy(
+                                    name = name,
+                                    url = finalUrl,
+                                    enabled = enabled,
+                                    password = pass.ifBlank { null },
+                                    autoUpdateInterval = interval,
+                                    userAgent = userAgent.ifBlank { null }
+                                )
+                            )
+                            editingPlaylist = null
+                        }
+                    )
+                }
+
+                if (editingEpgSource != null) {
+                    val target = editingEpgSource!!
+                    ItemSettingsDialog(
+                        title = tr("Настройки EPG"),
+                        name = target.name,
+                        url = target.url,
+                        enabled = target.enabled,
+                        password = target.password ?: "",
+                        autoUpdateInterval = target.autoUpdateInterval,
+                        userAgent = "",
+                        onDismiss = { editingEpgSource = null },
+                        onSave = { name: String, url: String, enabled: Boolean, pass: String, interval: String, _: String ->
+                            viewModel.updateEpgSource(
+                                target.copy(
+                                    name = name,
+                                    url = url,
+                                    enabled = enabled,
+                                    password = pass.ifBlank { null },
+                                    autoUpdateInterval = interval
+                                )
+                            )
+                            editingEpgSource = null
+                        }
+                    )
+                }
+
+                if (showPasswordPrompt != null) {
+                    val target = showPasswordPrompt!!
+                    InPageDialog(
+                        onDismissRequest = { showPasswordPrompt = null },
+                        title = { Text(tr("Введите пароль")) },
+                        text = {
+                            Column {
+                                Text(target.name, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedTextField(
+                                    value = inputPass,
+                                    onValueChange = { inputPass = it },
+                                    label = { Text(tr("Пароль")) },
+                                    isError = passError,
+                                    singleLine = true,
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                                )
+                                if (passError) {
+                                    Text(tr("Неверный пароль"), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                if (inputPass == target.password) {
+                                    viewModel.selectPlaylist(target.id)
+                                    showPasswordPrompt = null
+                                } else {
+                                    passError = true
+                                }
+                            }) { Text("OK") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showPasswordPrompt = null }) { Text(tr("Отмена")) }
+                        }
+                    )
+                }
+
+                if (showCustomUiDialog) {
+                    InPageDialog(
+                        onDismissRequest = { showCustomUiDialog = false },
+                        title = { Text(tr("Редактировать тему JSON")) },
+                        text = {
+                            Column {
+                                OutlinedTextField(
+                                    value = customJsonText,
+                                    onValueChange = { customJsonText = it },
+                                    placeholder = { Text("Paste Custom Theme JSON...") },
+                                    modifier = Modifier.fillMaxWidth().height(180.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { customJsonText = CustomThemeConfig.SAMPLE_CYBERPUNK }, modifier = Modifier.weight(1f)) {
+                                        Text(tr("Вставить образец"))
+                                    }
+                                    TextButton(onClick = {
+                                        val randomTheme = CustomThemeConfig.generateRandom()
+                                        customJsonText = Json { prettyPrint = true }.encodeToString(randomTheme)
+                                    }, modifier = Modifier.weight(1f)) {
+                                        Text(tr("Случайная тема"))
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                if (viewModel.updateCustomTheme(customJsonText)) {
+                                    Toast.makeText(context, tr("Тема обновлена"), Toast.LENGTH_SHORT).show()
+                                    showCustomUiDialog = false
+                                } else {
+                                    Toast.makeText(context, tr("Некорректный JSON"), Toast.LENGTH_SHORT).show()
+                                }
+                            }) { Text(tr("Сохранить")) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showCustomUiDialog = false }) { Text(tr("Отмена")) }
+                        }
+                    )
+                }
+
+                if (showCategoryDialog) {
+                    InPageDialog(
+                        onDismissRequest = { showCategoryDialog = false },
+                        title = { Text(tr("Управление категориями")) },
+                        text = {
+                            LazyColumn(modifier = Modifier.height(280.dp)) {
+                                items(categories.filter { it != "All" && it != "Favorites" && it != "Recent" }) { cat ->
+                                    val isHidden = hiddenCategories.contains(cat)
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                        Text(
+                                            if (isHidden) "$cat (${tr("Отключена")})" else cat,
+                                            modifier = Modifier.weight(1f),
+                                            color = if (isHidden) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Switch(checked = !isHidden, onCheckedChange = { viewModel.toggleHideCategory(cat) })
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showCategoryDialog = false }) { Text(tr("Закрыть")) } }
+                    )
+                }
+
+                if (showChannelDialog) {
+                    val manageableChannels by viewModel.channelManagementList.collectAsState()
+                    val hiddenChannelUrls by viewModel.hiddenChannels.collectAsState()
+                    var channelSearch by remember { mutableStateOf("") }
+                    val filteredManageableChannels = remember(manageableChannels, channelSearch) {
+                        val query = channelSearch.trim()
+                        if (query.isBlank()) manageableChannels
+                        else manageableChannels.filter {
+                            it.name.orEmpty().contains(query, ignoreCase = true) ||
+                                    it.url.orEmpty().contains(query, ignoreCase = true)
+                        }
+                    }
+                    InPageDialog(
+                        onDismissRequest = { showChannelDialog = false },
+                        title = { Text(tr("Управление каналами")) },
+                        text = {
+                            Column {
+                                OutlinedTextField(
+                                    value = channelSearch,
+                                    onValueChange = { channelSearch = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    placeholder = { Text(tr("Поиск каналов")) },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                                    items(filteredManageableChannels) { channel ->
+                                        val isVisible = !hiddenChannelUrls.contains(channel.url)
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(channel.name.orEmpty(), modifier = Modifier.weight(1f), maxLines = 2)
+                                            Switch(checked = isVisible, onCheckedChange = { viewModel.toggleHideChannel(channel.url) })
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showChannelDialog = false }) { Text(tr("Закрыть")) } }
+                    )
+                }
+
+                if (showImportDialog) {
+                    InPageDialog(
+                        onDismissRequest = { showImportDialog = false },
+                        title = { Text(tr("Импорт настроек")) },
+                        text = {
+                            OutlinedTextField(
+                                value = importJsonText,
+                                onValueChange = { importJsonText = it },
+                                placeholder = { Text("Paste JSON here...") },
+                                modifier = Modifier.fillMaxWidth().height(140.dp)
+                            )
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                if (viewModel.importBackupJson(importJsonText)) {
+                                    Toast.makeText(context, tr("Настройки успешно импортированы"), Toast.LENGTH_SHORT).show()
+                                    showImportDialog = false
+                                } else {
+                                    Toast.makeText(context, tr("Ошибка импорта настроек"), Toast.LENGTH_SHORT).show()
+                                }
+                            }) { Text(tr("Импорт настроек")) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showImportDialog = false }) { Text(tr("Отмена")) }
+                        }
+                    )
+                }
+
+                if (showClearCacheDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showClearCacheDialog = false },
+                        title = { Text(androidx.compose.ui.res.stringResource(R.string.clear_cache)) },
+                        text = { Text(androidx.compose.ui.res.stringResource(R.string.clear_cache_confirm)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                showClearCacheDialog = false
+                                scope.launch(Dispatchers.IO) {
+                                    val freed = com.kraftplay.openiptv.util.clearCacheFiles(context.cacheDir)
+                                    withContext(Dispatchers.Main) {
+                                        Toast.makeText(context, context.getString(R.string.cache_cleared_bytes, freed), Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }) {
+                                Text(androidx.compose.ui.res.stringResource(R.string.clear_cache))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showClearCacheDialog = false }) {
+                                Text(androidx.compose.ui.res.stringResource(android.R.string.cancel))
+                            }
+                        }
+                    )
+                }
+
+                if (showWifiDeviceTransfer) {
+                    WifiTransferDialog(viewModel = viewModel, onDismiss = { showWifiDeviceTransfer = false })
+                }
+
+                if (showQrScannerDialog) {
+                    QrCodeScannerDialog(
+                        viewModel = viewModel,
+                        title = qrScannerTitle.ifBlank { tr("Принять настройки по QR (Сканер)") },
+                        onDismiss = { showQrScannerDialog = false }
+                    )
+                }
+
+                if (showQrExportDialog) {
+                    ShowQrCodeDialog(viewModel = viewModel, onDismiss = { showQrExportDialog = false })
+                }
+
+                if (showReceiveQrDialog) {
+                    ShowReceiveQrDialog(viewModel = viewModel, onDismiss = { showReceiveQrDialog = false })
+                }
+
+                if (showAddPlaylistDialog) {
+                    AddDialog(
+                        title = tr("Добавить плейлист M3U"),
+                        name = tempName,
+                        url = tempUrl,
+                        onName = { tempName = it },
+                        onUrl = { tempUrl = it },
+                        onDismiss = { showAddPlaylistDialog = false },
+                        onConfirm = { viewModel.addPlaylist(tempName, tempUrl); showAddPlaylistDialog = false }
+                    )
+                }
+
+                if (showAddXtreamDialog) {
+                    InPageDialog(
+                        onDismissRequest = { showAddXtreamDialog = false },
+                        title = { Text(tr("Добавить Xtream Codes плейлист"), fontWeight = FontWeight.Bold) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = xtreamName,
+                                    onValueChange = { xtreamName = it },
+                                    label = { Text(tr("Имя")) },
+                                    placeholder = { Text("My Xtream IPTV") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = xtreamServer,
+                                    onValueChange = { xtreamServer = it },
+                                    label = { Text(tr("Адрес сервера (Server URL)")) },
+                                    placeholder = { Text("http://provider.tv:8080") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = xtreamUser,
+                                    onValueChange = { xtreamUser = it },
+                                    label = { Text(tr("Имя пользователя (Username)")) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = xtreamPass,
+                                    onValueChange = { xtreamPass = it },
+                                    label = { Text(tr("Пароль (Password)")) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(tr("Формат потока:"), style = MaterialTheme.typography.bodyMedium)
+                                    FilterChip(
+                                        selected = xtreamOutput == "ts",
+                                        onClick = { xtreamOutput = "ts" },
+                                        label = { Text("MPEG-TS (.ts)") }
+                                    )
+                                    FilterChip(
+                                        selected = xtreamOutput == "m3u8",
+                                        onClick = { xtreamOutput = "m3u8" },
+                                        label = { Text("HLS (.m3u8)") }
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    if (xtreamServer.isNotBlank()) {
+                                        viewModel.addXtreamPlaylist(xtreamName, xtreamServer, xtreamUser, xtreamPass, xtreamOutput)
+                                        showAddXtreamDialog = false
+                                    }
+                                }
+                            ) {
+                                Text(tr("Добавить"))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showAddXtreamDialog = false }) {
+                                Text(tr("Отмена"))
+                            }
+                        }
+                    )
+                }
+                if (showAddEpgDialog) {
+                    AddDialog(
+                        title = tr("Добавить EPG"),
+                        name = tempName,
+                        url = tempUrl,
+                        onName = { tempName = it },
+                        onUrl = { tempUrl = it },
+                        onDismiss = { showAddEpgDialog = false },
+                        onConfirm = { viewModel.addEpgSource(tempName, tempUrl); showAddEpgDialog = false }
+                    )
+                }
+
+                if (showUserAgentDialog) {
+                    var agentInput by remember { mutableStateOf(viewModel.customUserAgent.value) }
+                    InPageDialog(
+                        onDismissRequest = { showUserAgentDialog = false },
+                        title = { Text(tr("Пользовательский User-Agent")) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    tr("User-Agent для сетевых запросов и плеера (например, VLC или TiviMate):"),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                OutlinedTextField(
+                                    value = agentInput,
+                                    onValueChange = { agentInput = it },
+                                    placeholder = { Text("VLC/3.0.18 LibVLC/3.0.18") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            Button(onClick = {
+                                viewModel.updateSetting("custom_user_agent", agentInput.trim())
+                                showUserAgentDialog = false
+                            }) {
+                                Text(tr("Сохранить"))
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showUserAgentDialog = false }) {
+                                Text(tr("Отмена"))
+                            }
+                        }
+                    )
+                }
+
+                pendingUpdate?.let { update ->
+                    InPageDialog(
+                        onDismissRequest = { pendingUpdate = null },
+                        shape = RoundedCornerShape(28.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        title = {
+                            Text(
+                                tr("Доступно обновление KitTV {0}", update.first),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    tr("Что нового в версии {0}:", update.first),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                val formattedNotes = remember(update.third) {
+                                    val rawBody = update.third.trim()
+                                    if (rawBody.isBlank()) {
+                                        tr("Описание изменений от автора отсутствует.")
+                                    } else {
+                                        rawBody
+                                            .lines()
+                                            .joinToString("\n") { line ->
+                                                val trimmed = line.trim()
+                                                when {
+                                                    trimmed.startsWith("## ") -> "\n📌 " + trimmed.removePrefix("## ").trim()
+                                                    trimmed.startsWith("# ") -> "\n📌 " + trimmed.removePrefix("# ").trim()
+                                                    trimmed.startsWith("### ") -> "\n🔹 " + trimmed.removePrefix("### ").trim()
+                                                    trimmed.startsWith("* ") -> "  • " + trimmed.removePrefix("* ").trim()
+                                                    trimmed.startsWith("- ") -> "  • " + trimmed.removePrefix("- ").trim()
+                                                    else -> line
+                                                }
+                                            }
+                                            .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
+                                            .replace(Regex("`(.*?)`"), "$1")
+                                            .trim()
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 240.dp)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                                        .padding(14.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    Text(
+                                        text = formattedNotes,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        lineHeight = 20.sp
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    tr("Загрузить APK и открыть системное окно установки?"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    val downloadUrl = update.second
+                                    pendingUpdate = null
+                                    runCatching {
+                                        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                        val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                                            .setTitle("KitTV — ${update.first}")
+                                            .setDescription("Загрузка APK")
+                                            .setMimeType("application/vnd.android.package-archive")
+                                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "KitTV-latest.apk")
+                                        activeUpdateDownloadId = manager.enqueue(request)
+                                        Toast.makeText(context, tr("Загрузка началась. После загрузки появится системное окно установки."), Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                shape = RoundedCornerShape(20.dp)
+                            ) { Text(tr("Обновить")) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingUpdate = null }) { Text(tr("Позже")) }
+                        }
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

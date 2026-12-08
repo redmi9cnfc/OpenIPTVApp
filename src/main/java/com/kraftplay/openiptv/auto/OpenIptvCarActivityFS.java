@@ -52,6 +52,12 @@ public class OpenIptvCarActivityFS extends OpenIptvCarActivity {
                             | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
             );
 
+            WindowManager.LayoutParams lp = win.getAttributes();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && lp != null) {
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                win.setAttributes(lp);
+            }
+
             View decor = win.getDecorView();
             if (decor != null) {
                 int fullScreenFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE

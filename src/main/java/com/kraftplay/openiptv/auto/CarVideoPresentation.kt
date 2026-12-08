@@ -16,20 +16,33 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.*
 import androidx.navigation.NavType
@@ -145,7 +158,11 @@ class CarVideoPresentation @JvmOverloads constructor(
         }
 
         val composeView = ComposeView(context).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(this@CarVideoPresentation)
+            setViewTreeViewModelStoreOwner(this@CarVideoPresentation)
+            setViewTreeSavedStateRegistryOwner(this@CarVideoPresentation)
+            setViewTreeOnBackPressedDispatcherOwner(this@CarVideoPresentation)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val app = runCatching {
                     Class.forName("android.app.ActivityThread")
@@ -155,7 +172,26 @@ class CarVideoPresentation @JvmOverloads constructor(
                 val viewModel: MainViewModel = remember { MainViewModel(app) }
                 CarAppRoot(
                     registryOwner = this@CarVideoPresentation,
-                    viewModel = viewModel
+                    viewModel = viewModel,
+                    onExit = {
+                        dismiss()
+                        val ctx = context
+                        runCatching {
+                            val exitCompanionIntent = android.content.Intent("com.kraftplay.openiptv.ACTION_EXIT_COMPANION").apply {
+                                setPackage("com.kraftplay.openiptv.companion")
+                            }
+                            ctx.sendBroadcast(exitCompanionIntent)
+                        }
+                        runCatching {
+                            val exitAutoIntent = android.content.Intent("com.kraftplay.openiptv.ACTION_EXIT_AUTO").apply {
+                                setPackage("com.kraftplay.openiptv")
+                            }
+                            ctx.sendBroadcast(exitAutoIntent)
+                        }
+                        runCatching {
+                            (ctx as? android.app.Activity)?.finish()
+                        }
+                    }
                 )
             }
         }
@@ -245,12 +281,14 @@ class CarVideoPresentation @JvmOverloads constructor(
 @Composable
 fun CarAppRoot(
     registryOwner: ActivityResultRegistryOwner,
-    viewModel: MainViewModel
+    viewModel: MainViewModel,
+    onExit: () -> Unit = {}
 ) {
     com.kraftplay.openiptv.OpenIptvRootContent(
         viewModel = viewModel,
         resultRegistryOwner = registryOwner,
-        isAuto = true
+        isAuto = true,
+        onExitApp = onExit
     )
 }
 
@@ -265,9 +303,14 @@ private fun parseHexColor(hex: String, defaultColor: Color): Color {
     }.getOrDefault(defaultColor)
 }
 
-fun launchCarAppRoot(composeView: ComposeView, owner: ActivityResultRegistryOwner, viewModel: MainViewModel) {
+fun launchCarAppRoot(
+    composeView: ComposeView,
+    owner: ActivityResultRegistryOwner,
+    viewModel: MainViewModel,
+    onExit: () -> Unit = {}
+) {
     composeView.setContent {
-        CarAppRoot(registryOwner = owner, viewModel = viewModel)
+        CarAppRoot(registryOwner = owner, viewModel = viewModel, onExit = onExit)
     }
 }
 

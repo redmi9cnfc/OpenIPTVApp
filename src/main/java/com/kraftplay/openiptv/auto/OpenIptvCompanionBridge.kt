@@ -117,4 +117,21 @@ object OpenIptvCompanionBridge {
             }
         }
     }
+
+    @Volatile
+    private var downTime: Long = 0
+
+    fun dispatchTouchEvent(action: Int, x: Float, y: Float, eventTime: Long) {
+        mainHandler.post {
+            presentation?.window?.decorView?.let { decor ->
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    downTime = eventTime
+                }
+                val actualDownTime = if (downTime > 0) downTime else eventTime
+                val ev = android.view.MotionEvent.obtain(actualDownTime, eventTime, action, x, y, 0)
+                decor.dispatchTouchEvent(ev)
+                ev.recycle()
+            }
+        }
+    }
 }

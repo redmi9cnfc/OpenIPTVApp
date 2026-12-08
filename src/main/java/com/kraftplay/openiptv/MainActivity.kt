@@ -265,7 +265,8 @@ fun OpenIptvRootContent(
                             hasIntentAutoPlay = !autoPlayUrl.isNullOrEmpty(),
                             isAuto = isAuto,
                             onPlayingStateChanged = onPlayingStateChanged,
-                            onTriggerPip = onTriggerPip
+                            onTriggerPip = onTriggerPip,
+                            onExitApp = onExitApp
                         )
                         SeasonalEffects(themeMode = themeMode)
                     }
@@ -324,7 +325,8 @@ fun OpenIptvApp(
     hasIntentAutoPlay: Boolean = false,
     isAuto: Boolean = false,
     onPlayingStateChanged: (Boolean) -> Unit = {},
-    onTriggerPip: () -> Unit = {}
+    onTriggerPip: () -> Unit = {},
+    onExitApp: (() -> Unit)? = null
 ) {
     val autoStartLast by viewModel.autoStartLast.collectAsState()
     val lastUrl by viewModel.lastChannelUrl.collectAsState()
@@ -355,7 +357,8 @@ fun OpenIptvApp(
                     val finalUrl = if (rawUrl.startsWith("http://", ignoreCase = true) || rawUrl.startsWith("https://", ignoreCase = true)) rawUrl else "http://$rawUrl"
                     val encoded = runCatching { URLEncoder.encode(finalUrl, StandardCharsets.UTF_8.toString()) }.getOrDefault(finalUrl)
                     navController.navigate("browser_url/$encoded")
-                }
+                },
+                onExitApp = onExitApp
             )
         }
         composable("youtube") {

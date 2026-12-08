@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -97,7 +98,8 @@ fun MainScreen(
     onYouTubeClick: (() -> Unit)? = null,
     onRuTubeClick: (() -> Unit)? = null,
     onBrowserClick: (() -> Unit)? = null,
-    onMsxClick: (() -> Unit)? = null
+    onMsxClick: (() -> Unit)? = null,
+    onExitApp: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val channels by viewModel.filteredChannels.collectAsState()
@@ -177,7 +179,7 @@ fun MainScreen(
                 }
             )
         } else {
-            Toast.makeText(context, "Разрешите доступ к микрофону для голосового поиска", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, tr("Разрешите доступ к микрофону для голосового поиска"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -241,139 +243,362 @@ fun MainScreen(
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("OpenIPTV", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            val currentPlaylist = playlists.find { it.isSelected } ?: playlists.firstOrNull()
-                            if (playlists.isNotEmpty()) {
-                                val playlistDisplayText = if (hideUrl) {
-                                    currentPlaylist?.name ?: tr("Выберите плейлист")
-                                } else {
-                                    currentPlaylist?.url?.ifBlank { currentPlaylist?.name } ?: tr("Выберите плейлист")
-                                }
-                                Surface(
-                                    onClick = { showPlaylistMenu = true },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                    modifier = Modifier.padding(top = 2.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            playlistDisplayText,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.ArrowDropDown,
-                                            contentDescription = "Select playlist",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (showClock) Text(currentTime, fontSize = 16.sp, modifier = Modifier.padding(end = 8.dp))
-                    }
-                },
-                actions = {
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isEpgLoading) ExpressiveLoadingIndicator(size = 28.dp, strokeWidth = 3.dp)
-                        IconButton(onClick = {
-                            if (isAuto) {
-                                showCarKeyboardDialog = true
-                            } else {
-                                isSearchExpanded = !isSearchExpanded
-                            }
-                        }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Search, stringResource(R.string.search), modifier = Modifier.size(20.dp))
-                        }
-                        IconButton(onClick = {
-                            val nextMode = when (categoryDisplayMode) {
-                                "Folders" -> "Chips"
-                                "Chips" -> "Tabs"
-                                "Tabs" -> "Dropdown"
-                                "Dropdown" -> "Sidebar"
-                                else -> "Folders"
-                            }
-                            viewModel.setCategoryDisplayMode(nextMode)
-                        }) {
+    val effectiveIsAuto = isAuto || LocalIsAuto.current
+    val handleExit: () -> Unit = remember(onExitApp, context) {
+        onExitApp ?: {
+            runCatching {
+                val exitAutoIntent = Intent("com.kraftplay.openiptv.ACTION_EXIT_AUTO").apply {
+                    setPackage("com.kraftplay.openiptv")
+                }
+                context.sendBroadcast(exitAutoIntent)
+            }
+            runCatching {
+                (context as? android.app.Activity)?.finish()
+            }
+            Unit
+        }
+    }
+
+    val topBarPosition by viewModel.topBarPosition.collectAsState()
+
+    val controlBarHorizontal: @Composable () -> Unit = {
+        TopAppBar(
+            navigationIcon = {},
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (effectiveIsAuto) {
+                        IconButton(
+                            onClick = handleExit,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(36.dp)
+                        ) {
                             Icon(
-                                imageVector = when (categoryDisplayMode) {
-                                    "Folders" -> Icons.Default.Folder
-                                    "Chips" -> Icons.Default.ViewStream
-                                    "Tabs" -> Icons.Default.Tab
-                                    "Dropdown" -> Icons.Default.List
-                                    else -> Icons.Default.ViewSidebar
-                                },
-                                contentDescription = "Toggle Display Mode"
+                                imageVector = Icons.Default.Close,
+                                contentDescription = tr("Выйти"),
+                                tint = Color(0xFFD32F2F),
+                                modifier = Modifier.size(22.dp)
                             )
                         }
-                        IconButton(onClick = { showEpgSearchDialog = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.ManageSearch, stringResource(R.string.epg_search), modifier = Modifier.size(20.dp))
-                        }
-                        IconButton(onClick = {
-                            playlists.find { it.isSelected }?.let { viewModel.loadPlaylist(it.url) }
-                            viewModel.refreshAllEpg()
-                        }) {
-                            Icon(Icons.Default.Refresh, "Refresh", modifier = Modifier.size(20.dp))
-                        }
-                        if (isAuto && onYouTubeClick != null) {
-                            IconButton(onClick = onYouTubeClick, modifier = Modifier.size(36.dp)) {
-                                Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Default.PlayCircle,
-                                    contentDescription = "YouTube",
-                                    tint = androidx.compose.ui.graphics.Color(0xFFFF0000),
-                                    modifier = Modifier.size(22.dp)
-                                )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("OpenIPTV", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        val currentPlaylist = playlists.find { it.isSelected } ?: playlists.firstOrNull()
+                        if (playlists.isNotEmpty()) {
+                            val playlistDisplayText = if (hideUrl) {
+                                currentPlaylist?.name ?: tr("Выберите плейлист")
+                            } else {
+                                currentPlaylist?.url?.ifBlank { currentPlaylist?.name } ?: tr("Выберите плейлист")
+                            }
+                            Surface(
+                                onClick = { showPlaylistMenu = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        playlistDisplayText,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ArrowDropDown,
+                                        contentDescription = "Select playlist",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
-                        if (isAuto && onRuTubeClick != null) {
-                            IconButton(onClick = onRuTubeClick, modifier = Modifier.size(36.dp)) {
-                                Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Default.OndemandVideo,
-                                    contentDescription = "RuTube",
-                                    tint = androidx.compose.ui.graphics.Color(0xFF00A2E8),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                    }
+                    if (showClock) Text(currentTime, fontSize = 16.sp, modifier = Modifier.padding(end = 8.dp))
+                }
+            },
+            actions = {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isEpgLoading) ExpressiveLoadingIndicator(size = 28.dp, strokeWidth = 3.dp)
+                    IconButton(onClick = {
+                        if (isAuto) {
+                            showCarKeyboardDialog = true
+                        } else {
+                            isSearchExpanded = !isSearchExpanded
                         }
-                        if (isAuto && onBrowserClick != null) {
-                            IconButton(onClick = onBrowserClick, modifier = Modifier.size(36.dp)) {
-                                Icon(
-                                    imageVector = androidx.compose.material.icons.Icons.Default.Public,
-                                    contentDescription = "Browser",
-                                    tint = androidx.compose.ui.graphics.Color(0xFF4285F4),
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                    }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Search, stringResource(R.string.search), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = {
+                        val nextMode = when (categoryDisplayMode) {
+                            "Folders" -> "Chips"
+                            "Chips" -> "Tabs"
+                            "Tabs" -> "Dropdown"
+                            "Dropdown" -> "Sidebar"
+                            else -> "Folders"
                         }
-                        IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings), modifier = Modifier.size(20.dp))
+                        viewModel.setCategoryDisplayMode(nextMode)
+                    }) {
+                        Icon(
+                            imageVector = when (categoryDisplayMode) {
+                                "Folders" -> Icons.Default.Folder
+                                "Chips" -> Icons.Default.ViewStream
+                                "Tabs" -> Icons.Default.Tab
+                                "Dropdown" -> Icons.Default.List
+                                else -> Icons.Default.ViewSidebar
+                            },
+                            contentDescription = "Toggle Display Mode"
+                        )
+                    }
+                    IconButton(onClick = { showEpgSearchDialog = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.ManageSearch, stringResource(R.string.epg_search), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = {
+                        playlists.find { it.isSelected }?.let { viewModel.loadPlaylist(it.url) }
+                        viewModel.refreshAllEpg()
+                    }) {
+                        Icon(Icons.Default.Refresh, "Refresh", modifier = Modifier.size(20.dp))
+                    }
+                    if (isAuto && onYouTubeClick != null) {
+                        IconButton(onClick = onYouTubeClick, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.PlayCircle,
+                                contentDescription = "YouTube",
+                                tint = androidx.compose.ui.graphics.Color(0xFFFF0000),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    if (isAuto && onRuTubeClick != null) {
+                        IconButton(onClick = onRuTubeClick, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.OndemandVideo,
+                                contentDescription = "RuTube",
+                                tint = androidx.compose.ui.graphics.Color(0xFF00A2E8),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    if (isAuto && onBrowserClick != null) {
+                        IconButton(onClick = onBrowserClick, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.Public,
+                                contentDescription = "Browser",
+                                tint = androidx.compose.ui.graphics.Color(0xFF4285F4),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings), modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        )
+    }
+
+    val controlBarVertical: @Composable () -> Unit = {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+            modifier = Modifier
+                .fillMaxHeight()
+                .width(80.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (effectiveIsAuto) {
+                    IconButton(
+                        onClick = handleExit,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = tr("Выйти"),
+                            tint = Color(0xFFD32F2F),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "OpenIPTV",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val currentPlaylist = playlists.find { it.isSelected } ?: playlists.firstOrNull()
+                if (playlists.isNotEmpty()) {
+                    val playlistDisplayText = if (hideUrl) {
+                        currentPlaylist?.name ?: tr("Выберите плейлист")
+                    } else {
+                        currentPlaylist?.url?.ifBlank { currentPlaylist?.name } ?: tr("Выберите плейлист")
+                    }
+                    Surface(
+                        onClick = { showPlaylistMenu = true },
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                playlistDisplayText,
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ArrowDropDown,
+                                contentDescription = "Select playlist",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
                     }
                 }
-            )
+                if (showClock) {
+                    Text(
+                        currentTime,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (isEpgLoading) ExpressiveLoadingIndicator(size = 24.dp, strokeWidth = 2.5.dp)
+                    IconButton(onClick = {
+                        if (isAuto) {
+                            showCarKeyboardDialog = true
+                        } else {
+                            isSearchExpanded = !isSearchExpanded
+                        }
+                    }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Search, stringResource(R.string.search), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = {
+                        val nextMode = when (categoryDisplayMode) {
+                            "Folders" -> "Chips"
+                            "Chips" -> "Tabs"
+                            "Tabs" -> "Dropdown"
+                            "Dropdown" -> "Sidebar"
+                            else -> "Folders"
+                        }
+                        viewModel.setCategoryDisplayMode(nextMode)
+                    }) {
+                        Icon(
+                            imageVector = when (categoryDisplayMode) {
+                                "Folders" -> Icons.Default.Folder
+                                "Chips" -> Icons.Default.ViewStream
+                                "Tabs" -> Icons.Default.Tab
+                                "Dropdown" -> Icons.Default.List
+                                else -> Icons.Default.ViewSidebar
+                            },
+                            contentDescription = "Toggle Display Mode"
+                        )
+                    }
+                    IconButton(onClick = { showEpgSearchDialog = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.ManageSearch, stringResource(R.string.epg_search), modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = {
+                        playlists.find { it.isSelected }?.let { viewModel.loadPlaylist(it.url) }
+                        viewModel.refreshAllEpg()
+                    }) {
+                        Icon(Icons.Default.Refresh, "Refresh", modifier = Modifier.size(20.dp))
+                    }
+                    if (isAuto && onYouTubeClick != null) {
+                        IconButton(onClick = onYouTubeClick, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.PlayCircle,
+                                contentDescription = "YouTube",
+                                tint = androidx.compose.ui.graphics.Color(0xFFFF0000),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    if (isAuto && onRuTubeClick != null) {
+                        IconButton(onClick = onRuTubeClick, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.OndemandVideo,
+                                contentDescription = "RuTube",
+                                tint = androidx.compose.ui.graphics.Color(0xFF00A2E8),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    if (isAuto && onBrowserClick != null) {
+                        IconButton(onClick = onBrowserClick, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                imageVector = androidx.compose.material.icons.Icons.Default.Public,
+                                contentDescription = "Browser",
+                                tint = androidx.compose.ui.graphics.Color(0xFF4285F4),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings), modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            if (topBarPosition == "Top") {
+                controlBarHorizontal()
+            }
+        },
+        bottomBar = {
+            if (topBarPosition == "Bottom") {
+                controlBarHorizontal()
+            }
         }
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize()) {
             ExpressiveAmbientCanvas(enabled = ambientCanvas)
-            Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .padding(paddingValues)
+                    .fillMaxSize()
+            ) {
+                if (topBarPosition == "Left") {
+                    controlBarVertical()
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
                 if (!playlistError.isNullOrBlank()) {
                     Text(
                         text = playlistError.orEmpty(),
@@ -1028,8 +1253,11 @@ fun MainScreen(
                         }
                     }
                 }
+
+                if (topBarPosition == "Right") {
+                    controlBarVertical()
+                }
             }
-        }
 
         if (showPlaylistMenu) {
             val currentPlaylist = playlists.find { it.isSelected } ?: playlists.firstOrNull()
@@ -1490,7 +1718,7 @@ fun MainScreen(
                                     showMoveChannelDialog = null
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("В начало ⤒") }
+                            ) { Text(tr("В начало ⤒")) }
                             OutlinedButton(
                                 onClick = {
                                     val newPos = (currentIdx - 1).coerceAtLeast(0)
@@ -1515,7 +1743,7 @@ fun MainScreen(
                                     showMoveChannelDialog = null
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("В конец ⤓") }
+                            ) { Text(tr("В конец ⤓")) }
                         }
                     }
                 },
@@ -1809,6 +2037,8 @@ fun MainScreen(
             )
         }
     }
+}
+}
 }
 
     @OptIn(ExperimentalFoundationApi::class)
@@ -2280,6 +2510,7 @@ private fun ChannelGridContent(
     onPasswordPrompt: (IptvChannel) -> Unit,
     onUpdateLastChannel: (String) -> Unit
 ) {
+    val isAuto = LocalIsAuto.current
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ExpressiveLoadingIndicator(size = 72.dp) }
     } else {
@@ -2292,7 +2523,7 @@ private fun ChannelGridContent(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (motionBlur && isScrolling) {
+                    if (motionBlur && isScrolling && !isAuto) {
                         Modifier
                             .graphicsLayer { alpha = 0.70f }
                             .blur(28.dp)
@@ -2302,7 +2533,10 @@ private fun ChannelGridContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            itemsIndexed(channels) { index, channel ->
+            itemsIndexed(
+                items = channels,
+                key = { index, channel -> channel.url.ifBlank { "${channel.name}_$index" } }
+            ) { index, channel ->
                 ChannelCard(
                     channel = channel,
                     currentProgram = currentPrograms[channel.url],
