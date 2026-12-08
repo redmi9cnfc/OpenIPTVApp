@@ -48,6 +48,8 @@
         android:banner="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
+        android:appCategory="game"
+        android:isGame="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <!-- Метаданные LSPosed / Xposed -->
@@ -104,11 +106,17 @@
         <!-- Android Auto CarActivityFS: Полноэкранный ТВ-интерфейс OpenIPTV (запускается через OpenIptvCarServiceFS) -->
         <activity
             android:name=".auto.OpenIptvCarActivityFS"
-            android:exported="false"
+            android:exported="true"
             android:label="OpenFullScreen"
             android:icon="@mipmap/ic_launcher"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|layoutDirection|keyboard|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION" />
+                <category android:name="com.google.android.gms.car.category.CATEGORY_PROJECTION_OEM" />
+            </intent-filter>
             <meta-data
                 android:name="distractionOptimized"
                 android:value="true" />
@@ -162,32 +170,6 @@
                 android:value="1" />
         </service>
 
-        <!-- OpenIPTV Companion Service (Fermata 3.0 Companion Proxy) -->
-        <service
-            android:name=".auto.OpenIptvCompanionService"
-            android:exported="true"
-            android:label="OpenIPTV Companion"
-            android:icon="@mipmap/ic_launcher">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.NAVIGATION" />
-            </intent-filter>
-            <meta-data
-                android:name="androidx.car.app.minCarApiLevel"
-                android:value="1" />
-        </service>
-
-        <!-- OpenIPTV Companion Overlay Service (Fermata 3.0 Fullscreen Overlay) -->
-        <service
-            android:name=".auto.OpenIptvCompanionOverlayService"
-            android:exported="true"
-            android:enabled="true"
-            android:foregroundServiceType="specialUse|mediaPlayback">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Android Auto Fullscreen Overlay" />
-        </service>
-
         <!-- 3. OpenIPTV MirrorService (запуск OpenIptvMirrorActivity на экране авто) -->
         <service
             android:name=".auto.OpenIptvMirrorService"
@@ -235,6 +217,16 @@
             android:foregroundServiceType="mediaProjection"
             android:exported="false" />
 
+        <!-- Служба IPC для подключения OpenCompanion (Surface & Touch) -->
+        <service
+            android:name=".auto.CompanionBridgeService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.kraftplay.openiptv.BIND_COMPANION_BRIDGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".auto.TouchInjectionService"
             android:label="@string/app_name_mirror"
@@ -251,6 +243,17 @@
         <receiver
             android:name=".service.EpgReminderReceiver"
             android:exported="false" />
+
+        <!-- FileProvider для безопасной установки OpenCompanion APK -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 </manifest>
