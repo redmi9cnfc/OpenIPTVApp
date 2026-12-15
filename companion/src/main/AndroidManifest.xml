@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <queries>
+        <package android:name="com.kraftplay.openiptv" />
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="OpenCompanion"
+        android:supportsRtl="true"
+        android:appCategory="game"
+        android:isGame="true"
+        android:theme="@style/Theme.AppCompat.NoActionBar">
+
+        <!-- Clean 100% Fermata Companion Architecture: Single CAR_LAUNCHER Activity without CAL templates -->
+        <activity
+            android:name=".CompanionProxyActivity"
+            android:exported="true"
+            android:label="OpenCompanion"
+            android:appCategory="game"
+            android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|layoutDirection|keyboard|keyboardHidden|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="distractionOptimized"
+                android:value="true" />
+        </activity>
+
+    </application>
+</manifest>
