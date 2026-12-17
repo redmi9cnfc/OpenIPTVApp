@@ -31,6 +31,10 @@ object M3uParser {
         val reader = inputStream.bufferedReader()
         var totalChannels = 0
 
+        var defaultCatchup: String? = null
+        var defaultCatchupSource: String? = null
+        var defaultCatchupDays: Int? = null
+
         var currentName = ""
         var currentLogo = ""
         var currentCategory = ""
@@ -49,8 +53,17 @@ object M3uParser {
                 when {
                     lowerLine.startsWith("#extm3u") -> {
                         scanAttributes(trimmedLine) { key, value ->
-                            if (key.equals("url-tvg", ignoreCase = true) || key.equals("x-tvg-url", ignoreCase = true)) {
-                                addEpgUrls(value, epgUrls)
+                            when {
+                                key.equals("url-tvg", ignoreCase = true) || key.equals("x-tvg-url", ignoreCase = true) ->
+                                    addEpgUrls(value, epgUrls)
+                                key.equals("catchup", ignoreCase = true) || key.equals("catchup-type", ignoreCase = true) ->
+                                    defaultCatchup = value
+                                key.equals("catchup-source", ignoreCase = true) ->
+                                    defaultCatchupSource = value
+                                key.equals("catchup-days", ignoreCase = true) ||
+                                    key.equals("tvg-rec", ignoreCase = true) ||
+                                    key.equals("timeshift", ignoreCase = true) ->
+                                    value.toIntOrNull()?.takeIf { it > 0 }?.let { defaultCatchupDays = it }
                             }
                         }
                     }
@@ -64,9 +77,16 @@ object M3uParser {
                                 key.equals("group-title", ignoreCase = true) -> currentCategory = value
                                 key.equals("tvg-id", ignoreCase = true) -> currentEpgId = value
                                 key.equals("tvg-name", ignoreCase = true) -> currentTvgName = value
-                                key.equals("catchup", ignoreCase = true) -> currentCatchup = value
-                                key.equals("catchup-source", ignoreCase = true) -> currentCatchupSource = value
-                                key.equals("catchup-days", ignoreCase = true) -> currentCatchupDays = value.toIntOrNull()
+                                key.equals("catchup", ignoreCase = true) || key.equals("catchup-type", ignoreCase = true) ->
+                                    currentCatchup = value
+                                key.equals("catchup-source", ignoreCase = true) ->
+                                    currentCatchupSource = value
+                                key.equals("catchup-days", ignoreCase = true) ||
+                                    key.equals("tvg-rec", ignoreCase = true) ||
+                                    key.equals("timeshift", ignoreCase = true) -> {
+                                    val days = value.toIntOrNull()
+                                    if (days != null) currentCatchupDays = days
+                                }
                             }
                         }
                     }
@@ -79,6 +99,11 @@ object M3uParser {
                         if (streamUrl.isNotBlank()) {
                             totalChannels++
                             val name = if (currentName.isNotBlank()) currentName else "Channel $totalChannels"
+                            val resolvedDays = currentCatchupDays ?: defaultCatchupDays
+                            val resolvedSource = currentCatchupSource ?: defaultCatchupSource
+                            val resolvedCatchup = currentCatchup
+                                ?: defaultCatchup
+                                ?: if ((resolvedDays != null && resolvedDays > 0) || !resolvedSource.isNullOrBlank()) "default" else null
                             batch.add(
                                 IptvChannel(
                                     name = name,
@@ -87,9 +112,9 @@ object M3uParser {
                                     category = if (currentCategory.isBlank()) "Other" else currentCategory,
                                     epgId = if (currentEpgId.isBlank()) null else currentEpgId,
                                     tvgName = if (currentTvgName.isBlank()) null else currentTvgName,
-                                    catchup = currentCatchup,
-                                    catchupSource = currentCatchupSource,
-                                    catchupDays = currentCatchupDays
+                                    catchup = resolvedCatchup,
+                                    catchupSource = resolvedSource,
+                                    catchupDays = resolvedDays
                                 )
                             )
                             if (batch.size >= batchSize) {

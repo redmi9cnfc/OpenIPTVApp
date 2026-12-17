@@ -113,6 +113,7 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsState()
     val accentColor by viewModel.accentColor.collectAsState()
     val uiStyle by viewModel.uiStyle.collectAsState()
+    val liquidGlassType by viewModel.liquidGlassType.collectAsState()
     val catDisplayMode by viewModel.categoryDisplayMode.collectAsState()
     val customThemeJson by viewModel.customThemeJson.collectAsState()
     val aspectRatioMode by viewModel.aspectRatioMode.collectAsState()
@@ -313,16 +314,22 @@ fun SettingsScreen(
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             val isGlass = LocalUiStyle.current == "LiquidGlass"
+            val glassType = LocalLiquidGlassType.current
             Surface(
                 shape = RoundedCornerShape(if (isGlass) 24.dp else 16.dp),
-                color = if (isGlass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                 tonalElevation = if (isGlass) 0.dp else 4.dp,
                 shadowElevation = if (isGlass) 0.dp else 6.dp,
-                border = BorderStroke(
+                border = if (isGlass) null else BorderStroke(
                     1.dp,
-                    if (isGlass) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isGlass) Modifier.liquidGlass(RoundedCornerShape(24.dp), glassType, 24.dp)
+                        else Modifier
+                    )
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -365,18 +372,23 @@ fun SettingsScreen(
                 .padding(horizontal = 4.dp, vertical = 8.dp)
         ) {
             val isGlass = LocalUiStyle.current == "LiquidGlass"
+            val glassType = LocalLiquidGlassType.current
             Surface(
                 shape = RoundedCornerShape(if (isGlass) 24.dp else 16.dp),
-                color = if (isGlass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                 tonalElevation = if (isGlass) 0.dp else 6.dp,
                 shadowElevation = if (isGlass) 0.dp else 8.dp,
-                border = BorderStroke(
+                border = if (isGlass) null else BorderStroke(
                     1.dp,
-                    if (isGlass) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(64.dp)
+                    .then(
+                        if (isGlass) Modifier.liquidGlass(RoundedCornerShape(24.dp), glassType, 24.dp)
+                        else Modifier
+                    )
             ) {
                 Column(
                     modifier = Modifier
@@ -564,7 +576,7 @@ fun SettingsScreen(
                                             stats = listOf(
                                                 "Плейлисты" to "${playlists.count { it.enabled }}",
                                                 "EPG" to "${epgSources.count { it.enabled }}",
-                                                tr("Версия") to "6.2",
+                                                tr("Версия") to "6.3",
                                                 "Тема" to themeMode
                                             ),
                                             badgeShape = badgeShape,
@@ -853,6 +865,26 @@ fun SettingsScreen(
                                                             uiStyle = uiStyle
                                                         )
 
+                                                        if (uiStyle == "LiquidGlass") {
+                                                            ChoiceItem(
+                                                                icon = Icons.Rounded.BlurOn,
+                                                                title = tr("Тип жидкого стекла"),
+                                                                subtitle = tr("Профиль преломления и кромки стекла"),
+                                                                options = listOf(
+                                                                    "Soft" to tr("Мягкое"),
+                                                                    "Round" to tr("Круглое"),
+                                                                    "Drop" to tr("Капля"),
+                                                                    "Lip" to tr("Бортик")
+                                                                ),
+                                                                selected = liquidGlassType,
+                                                                onSelect = { viewModel.updateSetting("liquid_glass_type", it) },
+                                                                shapeName = badgeShape,
+                                                                badgeColorName = badgeColor,
+                                                                rotationEnabled = iconRotationEnabled,
+                                                                uiStyle = uiStyle
+                                                            )
+                                                        }
+
                                                         ChoiceItem(
                                                             icon = Icons.Rounded.Category,
                                                             title = "Форма значков Material You 3",
@@ -1072,6 +1104,7 @@ fun SettingsScreen(
                                                             title = "Размер элементов списка",
                                                             subtitle = "Вариант отображения карточек каналов",
                                                             options = listOf(
+                                                                "Standard" to tr("По умолчанию"),
                                                                 "SimpleList" to "Простой список",
                                                                 "CompactList" to "Компактный",
                                                                 "SideBySide" to "Рядом",
@@ -1385,16 +1418,63 @@ fun SettingsScreen(
 
                                             SettingsPage.WHEEL -> {
                                                 item {
-                                                    SettingsSection(title = "Кнопки управления на руле") {
+                                                    val bypassStatus = remember(context) {
+                                                        val lsposedActive = LSPosedStatus.isModuleActive()
+                                                        val installerPkg = runCatching {
+                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                                                context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+                                                            } else {
+                                                                @Suppress("DEPRECATION")
+                                                                context.packageManager.getInstallerPackageName(context.packageName)
+                                                            }
+                                                        }.getOrNull().orEmpty().lowercase(Locale.ROOT)
+                                                        val isKnownAutoInstaller = installerPkg.contains("kinginstaller") ||
+                                                            installerPkg.contains("aaad") ||
+                                                            installerPkg.contains("aaease") ||
+                                                            installerPkg.contains("aastore") ||
+                                                            installerPkg.contains("vending")
+                                                        when {
+                                                            lsposedActive -> Triple(
+                                                                tr("Обход Android Auto успешен"),
+                                                                tr("Активирован через LSPosed модуль"),
+                                                                true
+                                                            )
+                                                            isKnownAutoInstaller -> Triple(
+                                                                tr("Обход Android Auto успешен"),
+                                                                tr("Установлено через KingInstaller или совместимый установщик"),
+                                                                true
+                                                            )
+                                                            else -> Triple(
+                                                                tr("Обход Android Auto не активен"),
+                                                                tr("Включите модуль в LSPosed или установите приложение через KingInstaller"),
+                                                                false
+                                                            )
+                                                        }
+                                                    }
+                                                    SettingsSection(title = tr("Статус Android Auto")) {
+                                                        ActionItem(
+                                                            icon = if (bypassStatus.third) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                                                            title = bypassStatus.first,
+                                                            subtitle = bypassStatus.second,
+                                                            onClick = {},
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = if (bypassStatus.third) "Green" else "Orange",
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
+
+                                                item {
+                                                    SettingsSection(title = tr("Кнопки управления на руле")) {
                                                         ChoiceItem(
                                                             icon = Icons.Rounded.SkipNext,
-                                                            title = "Кнопка «Следующий трек» (Next)",
-                                                            subtitle = "Действие при нажатии кнопки Next на руле",
+                                                            title = tr("Кнопка «Следующий трек»"),
+                                                            subtitle = tr("Действие при нажатии кнопки «Следующий» на руле"),
                                                             options = listOf(
-                                                                "NextChannel" to "Следующий канал",
-                                                                "Skip10" to "Вперёд на 10 сек",
-                                                                "Skip30" to "Вперёд на 30 сек",
-                                                                "Skip60" to "Вперёд на 1 мин"
+                                                                "NextChannel" to tr("Следующий канал"),
+                                                                "Skip10" to tr("Вперёд на 10 сек"),
+                                                                "Skip30" to tr("Вперёд на 30 сек"),
+                                                                "Skip60" to tr("Вперёд на 1 мин")
                                                             ),
                                                             selected = wheelNextAction,
                                                             onSelect = { viewModel.updateSetting("wheel_next_action", it) },
@@ -1405,13 +1485,13 @@ fun SettingsScreen(
 
                                                         ChoiceItem(
                                                             icon = Icons.Rounded.SkipPrevious,
-                                                            title = "Кнопка «Предыдущий трек» (Prev)",
-                                                            subtitle = "Действие при нажатии кнопки Prev на руле",
+                                                            title = tr("Кнопка «Предыдущий трек»"),
+                                                            subtitle = tr("Действие при нажатии кнопки «Предыдущий» на руле"),
                                                             options = listOf(
-                                                                "PrevChannel" to "Предыдущий канал",
-                                                                "Rewind10" to "Назад на 10 сек",
-                                                                "Rewind30" to "Назад на 30 сек",
-                                                                "Rewind60" to "Назад на 1 мин"
+                                                                "PrevChannel" to tr("Предыдущий канал"),
+                                                                "Rewind10" to tr("Назад на 10 сек"),
+                                                                "Rewind30" to tr("Назад на 30 сек"),
+                                                                "Rewind60" to tr("Назад на 1 мин")
                                                             ),
                                                             selected = wheelPrevAction,
                                                             onSelect = { viewModel.updateSetting("wheel_prev_action", it) },
@@ -1422,12 +1502,12 @@ fun SettingsScreen(
 
                                                         ChoiceItem(
                                                             icon = Icons.Rounded.KeyboardArrowUp,
-                                                            title = "Кнопка «Канал вверх» (Channel Up)",
-                                                            subtitle = "Действие при переключении каналов вверх на руле",
+                                                            title = tr("Кнопка «Канал вверх»"),
+                                                            subtitle = tr("Действие при переключении каналов вверх на руле"),
                                                             options = listOf(
-                                                                "NextChannel" to "Следующий канал",
-                                                                "PrevChannel" to "Предыдущий канал",
-                                                                "Skip10" to "Вперёд на 10 сек"
+                                                                "NextChannel" to tr("Следующий канал"),
+                                                                "PrevChannel" to tr("Предыдущий канал"),
+                                                                "Skip10" to tr("Вперёд на 10 сек")
                                                             ),
                                                             selected = wheelChannelUpAction,
                                                             onSelect = { viewModel.updateSetting("wheel_channel_up_action", it) },
@@ -1438,12 +1518,12 @@ fun SettingsScreen(
 
                                                         ChoiceItem(
                                                             icon = Icons.Rounded.KeyboardArrowDown,
-                                                            title = "Кнопка «Канал вниз» (Channel Down)",
-                                                            subtitle = "Действие при переключении каналов вниз на руле",
+                                                            title = tr("Кнопка «Канал вниз»"),
+                                                            subtitle = tr("Действие при переключении каналов вниз на руле"),
                                                             options = listOf(
-                                                                "PrevChannel" to "Предыдущий канал",
-                                                                "NextChannel" to "Следующий канал",
-                                                                "Rewind10" to "Назад на 10 сек"
+                                                                "PrevChannel" to tr("Предыдущий канал"),
+                                                                "NextChannel" to tr("Следующий канал"),
+                                                                "Rewind10" to tr("Назад на 10 сек")
                                                             ),
                                                             selected = wheelChannelDownAction,
                                                             onSelect = { viewModel.updateSetting("wheel_channel_down_action", it) },
@@ -1454,12 +1534,12 @@ fun SettingsScreen(
 
                                                         ChoiceItem(
                                                             icon = Icons.Rounded.PlayArrow,
-                                                            title = "Кнопка «Пауза / Плей» (Play/Pause)",
-                                                            subtitle = "Действие при нажатии кнопки Play/Pause на руле",
+                                                            title = tr("Кнопка «Пауза / Плей»"),
+                                                            subtitle = tr("Действие при нажатии кнопки «Пауза / Плей» на руле"),
                                                             options = listOf(
-                                                                "PlayPause" to "Воспроизведение / Пауза",
-                                                                "Mute" to "Вкл / Выкл звук",
-                                                                "Reload" to "Перезапустить поток"
+                                                                "PlayPause" to tr("Воспроизведение / Пауза"),
+                                                                "Mute" to tr("Вкл / Выкл звук"),
+                                                                "Reload" to tr("Перезапустить поток")
                                                             ),
                                                             selected = wheelPlayPauseAction,
                                                             onSelect = { viewModel.updateSetting("wheel_play_pause_action", it) },
@@ -1603,7 +1683,9 @@ fun SettingsScreen(
                                                                 "Auto" to "Auto",
                                                                 "Default" to "Default",
                                                                 "Append" to "Append",
-                                                                "Shift" to "Shift"
+                                                                "Shift" to "Shift",
+                                                                "Flussonic" to "Flussonic",
+                                                                "Xtream" to "Xtream"
                                                             ),
                                                             selected = catchupMode,
                                                             onSelect = { viewModel.updateSetting("catchup_mode", it) },
@@ -1866,7 +1948,7 @@ fun SettingsScreen(
 
                                                         ActionItem(
                                                             icon = Icons.Rounded.Info,
-                                                            title = tr("Версия {0}", "6.2"),
+                                                            title = tr("Версия {0}", "6.3"),
                                                             subtitle = "OpenIPTV • Material You 3 Expressive",
                                                             onClick = {},
                                                             shapeName = badgeShape,
@@ -2254,7 +2336,8 @@ fun SettingsScreen(
                         onName = { tempName = it },
                         onUrl = { tempUrl = it },
                         onDismiss = { showAddEpgDialog = false },
-                        onConfirm = { viewModel.addEpgSource(tempName, tempUrl); showAddEpgDialog = false }
+                        onConfirm = { viewModel.addEpgSource(tempName, tempUrl); showAddEpgDialog = false },
+                        confirmText = tr("Добавить EPG")
                     )
                 }
 

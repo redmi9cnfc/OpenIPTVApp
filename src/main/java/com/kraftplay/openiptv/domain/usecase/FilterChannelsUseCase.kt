@@ -24,9 +24,15 @@ class FilterChannelsUseCase {
                     "All" -> true
                     "Favorites" -> channel.isFavorite
                     "Recent" -> true
+                    "Audio" -> isAudioOrRadioChannel(channel)
                     else -> (channel.category ?: "") == activeCategory
                 }
-                val matchesSearch = query.isEmpty() || channel.name.contains(query, ignoreCase = true)
+                val isAudioSearch = query.equals("аудио", true) || query.equals("audio", true) ||
+                    query.equals("радио", true) || query.equals("radio", true)
+                val matchesSearch = query.isEmpty() ||
+                    channel.name.contains(query, ignoreCase = true) ||
+                    (channel.category?.contains(query, ignoreCase = true) == true) ||
+                    (isAudioSearch && isAudioOrRadioChannel(channel))
                 matchesCategory && matchesSearch
             }
         }
@@ -46,5 +52,16 @@ class FilterChannelsUseCase {
                 .thenByDescending { it.isFavorite }
                 .thenBy { orderMap[it.url] ?: Int.MAX_VALUE }
         )
+    }
+
+    companion object {
+        private val AUDIO_EXT_REGEX = Regex("""\.(mp3|aac|ogg|opus|flac|wav|m4a)(\?.*)?$""", RegexOption.IGNORE_CASE)
+        private val RADIO_WORD_REGEX = Regex("""(^|[\s/|_-])(radio|радио|audio|аудио|fm)($|[\s/|_-])""", RegexOption.IGNORE_CASE)
+
+        fun isAudioOrRadioChannel(channel: IptvChannel): Boolean {
+            if (AUDIO_EXT_REGEX.containsMatchIn(channel.url.trim())) return true
+            val cat = channel.category.orEmpty()
+            return RADIO_WORD_REGEX.containsMatchIn(channel.name) || RADIO_WORD_REGEX.containsMatchIn(cat)
+        }
     }
 }

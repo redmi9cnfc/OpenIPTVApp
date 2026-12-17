@@ -47,6 +47,28 @@ class EpgRepository(
         runCatching { epgDao.deleteBySourceUrl(sourceUrl) }
     }
 
+    suspend fun deleteOrphanedSources(activeSourceUrls: List<String>) = withContext(Dispatchers.IO) {
+        val normalized = activeSourceUrls
+            .flatMap { raw ->
+                val trimmed = raw.trim()
+                val withScheme = if (!trimmed.startsWith("http://", true) && !trimmed.startsWith("https://", true)) {
+                    "http://$trimmed"
+                } else {
+                    trimmed
+                }
+                listOf(trimmed.lowercase(Locale.ROOT), withScheme.lowercase(Locale.ROOT))
+            }
+            .filter { it.isNotBlank() }
+            .distinct()
+        runCatching {
+            if (normalized.isEmpty()) {
+                epgDao.deleteAll()
+            } else {
+                epgDao.deleteOrphanedSources(normalized)
+            }
+        }.onFailure { AppLogger.e("EpgRepository", "Failed to delete orphaned EPG sources", it) }
+    }
+
     suspend fun searchPrograms(query: String): List<EpgProgram> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         try {
@@ -76,6 +98,7 @@ class EpgRepository(
         futureLimit: Long = Long.MAX_VALUE,
         onHttpError: (suspend (Int) -> Unit)? = null,
         onChannelNamesParsed: (suspend (Map<String, List<String>>) -> Unit)? = null,
+        onChannelIconsParsed: (suspend (Map<String, String>) -> Unit)? = null,
         onBatchStored: ((Int) -> Unit)? = null,
         onProgress: (Long, Long) -> Unit = { _, _ -> }
     ): Boolean = withContext(Dispatchers.IO) {
@@ -138,7 +161,8 @@ class EpgRepository(
                     cutoffTime = cutoffTime,
                     futureLimit = futureLimit,
                     sourceUrl = source.url,
-                    onChannelNamesParsed = onChannelNamesParsed
+                    onChannelNamesParsed = onChannelNamesParsed,
+                    onChannelIconsParsed = onChannelIconsParsed
                 ) { batch ->
                     try {
                         if (!sourceCleared) {

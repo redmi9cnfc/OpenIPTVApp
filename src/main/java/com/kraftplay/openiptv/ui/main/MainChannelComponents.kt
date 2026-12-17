@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -96,6 +97,7 @@ internal fun ChannelGridContent(
     motionBlur: Boolean = false,
     isLoading: Boolean,
     onChannelFocused: ((IptvChannel) -> Unit)? = null,
+    gridState: LazyGridState = rememberLazyGridState(),
     onChannelClick: (IptvChannel) -> Unit,
     onChannelLongClick: (IptvChannel) -> Unit,
     onPasswordPrompt: (IptvChannel) -> Unit,
@@ -105,7 +107,6 @@ internal fun ChannelGridContent(
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ExpressiveLoadingIndicator(size = 72.dp) }
     } else {
-        val gridState = rememberLazyGridState()
         val isScrolling = gridState.isScrollInProgress
         val blurRadius by animateFloatAsState(
             targetValue = if (motionBlur && isScrolling) 48f else 0f,
@@ -329,7 +330,8 @@ fun ChannelPreviewSidePanel(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (currentProgram != null) {
@@ -381,9 +383,7 @@ fun ChannelPreviewSidePanel(
                         Text(
                             text = currentProgram.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 } else {
@@ -397,33 +397,23 @@ fun ChannelPreviewSidePanel(
                 if (nextProgram != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${tr("Следующая:")} ${nextProgram.title}",
+                        text = "${tr("Далее:")} ${nextProgram.title}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.secondary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!nextProgram.description.isNullOrBlank()) {
+                        Text(
+                            text = nextProgram.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-
-            Spacer(Modifier.height(2.dp))
-            OutlinedButton(
-                onClick = onToggleAudio,
-                modifier = Modifier.fillMaxWidth().height(42.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(
-                    imageVector = if (isAudioEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isAudioEnabled) tr("Звук в предпросмотре: Вкл") else tr("Звук в предпросмотре: Выкл"),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
             }
         }
     }

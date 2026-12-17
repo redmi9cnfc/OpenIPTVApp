@@ -66,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +100,9 @@ import java.util.Collections
 import java.util.EnumMap
 import java.util.concurrent.Executors
 import com.kraftplay.openiptv.util.AppLogger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 fun getLocalIpv4Address(): String? = try {
     Collections.list(NetworkInterface.getNetworkInterfaces()).asSequence()
@@ -115,7 +119,7 @@ fun getLocalIpv4Address(): String? = try {
 /**
  * Автоматически обрабатывает и применяет данные QR-кода в MainViewModel
  */
-fun processAndApplyQrCode(context: Context, viewModel: MainViewModel, qrContent: String): String {
+suspend fun processAndApplyQrCode(context: Context, viewModel: MainViewModel, qrContent: String): String {
     val trimmed = qrContent.trim()
     if (trimmed.isBlank()) {
         return tr("QR-код пуст")
@@ -123,24 +127,49 @@ fun processAndApplyQrCode(context: Context, viewModel: MainViewModel, qrContent:
 
     // 1. Проверяем, является ли это прямым HTTP-запросом передачи на второе устройство
     if (trimmed.contains("/receive/")) {
-        return try {
-            val url = URL(trimmed)
-            val conn = url.openConnection() as HttpURLConnection
-            conn.requestMethod = "POST"
-            conn.doOutput = true
-            conn.connectTimeout = 5000
-            conn.readTimeout = 15000
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            val data = viewModel.exportWifiTransferJson().toByteArray(Charsets.UTF_8)
-            conn.setFixedLengthStreamingMode(data.size)
-            conn.outputStream.use { it.write(data) }
-            if (conn.responseCode == 200) {
-                tr("ВСЕ настройки, плейлисты и EPG успешно переданы на устройство!")
-            } else {
-                tr("Ошибка передачи на устройство (код {0})", conn.responseCode)
+        return withContext(Dispatchers.IO) {
+            try {
+                val url = URL(trimmed)
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 5000
+                conn.readTimeout = 15000
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                val data = viewModel.exportWifiTransferJson().toByteArray(Charsets.UTF_8)
+                conn.setFixedLengthStreamingMode(data.size)
+                conn.outputStream.use { it.write(data) }
+                if (conn.responseCode == 200) {
+                    tr("ВСЕ настройки, плейлисты и EPG успешно переданы на устройство!")
+                } else {
+                    tr("Ошибка передачи на устройство (код {0})", conn.responseCode)
+                }
+            } catch (e: Exception) {
+                tr("Ошибка отправки данных: {0}", e.localizedMessage)
             }
-        } catch (e: Exception) {
-            tr("Ошибка отправки данных: {0}", e.localizedMessage)
+        }
+    }
+
+    // 1b. Проверяем, является ли это ссылкой получения бэкапа (/transfer/)
+    if (trimmed.contains("/transfer/")) {
+        return withContext(Dispatchers.IO) {
+            try {
+                val url = URL(trimmed)
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 5000
+                conn.readTimeout = 15000
+                if (conn.responseCode == 200) {
+                    val payload = conn.inputStream.bufferedReader().use { it.readText() }
+                    val ok = withContext(Dispatchers.Main) { viewModel.importBackupJson(payload) }
+                    if (ok) tr("Успешно импортированы ВСЕ настройки, плейлисты и EPG!")
+                    else tr("Ошибка структуры резервной копии")
+                } else {
+                    tr("Ошибка получения данных (код {0})", conn.responseCode)
+                }
+            } catch (e: Exception) {
+                tr("Ошибка получения данных: {0}", e.localizedMessage)
+            }
         }
     }
 
@@ -225,6 +254,8 @@ fun QrCodeScannerDialog(
     var manualText by remember { mutableStateOf("") }
     val clipboardManager = LocalClipboardManager.current
     var scanResultStatus by remember { mutableStateOf<String?>(null) }
+    var hasHandledScan by remember { mutableStateOf(false) }
+    val scanScope = rememberCoroutineScope()
 
     InPageDialog(
         onDismissRequest = onDismiss,
@@ -291,11 +322,16 @@ fun QrCodeScannerDialog(
                         // Камера активна
                         MiniCameraScannerView(
                             onQrCodeScanned = { qrContent ->
-                                triggerVibration(context)
-                                val status = processAndApplyQrCode(context, viewModel, qrContent)
-                                scanResultStatus = status
-                                Toast.makeText(context, status, Toast.LENGTH_LONG).show()
-                                onSuccess(status)
+                                if (!hasHandledScan) {
+                                    hasHandledScan = true
+                                    scanScope.launch {
+                                        triggerVibration(context)
+                                        val status = processAndApplyQrCode(context, viewModel, qrContent)
+                                        scanResultStatus = status
+                                        Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+                                        onSuccess(status)
+                                    }
+                                }
                             },
                             onManualClick = { manualInputMode = true }
                         )
@@ -337,11 +373,14 @@ fun QrCodeScannerDialog(
                             }
                             Button(
                                 onClick = {
-                                    if (manualText.isNotBlank()) {
-                                        val status = processAndApplyQrCode(context, viewModel, manualText)
-                                        scanResultStatus = status
-                                        Toast.makeText(context, status, Toast.LENGTH_LONG).show()
-                                        onSuccess(status)
+                                    if (manualText.isNotBlank() && !hasHandledScan) {
+                                        hasHandledScan = true
+                                        scanScope.launch {
+                                            val status = processAndApplyQrCode(context, viewModel, manualText)
+                                            scanResultStatus = status
+                                            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
+                                            onSuccess(status)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.weight(1f)

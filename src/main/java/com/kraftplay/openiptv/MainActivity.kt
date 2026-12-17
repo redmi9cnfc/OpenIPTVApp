@@ -1,6 +1,7 @@
 package com.kraftplay.openiptv
 
 import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -56,6 +57,18 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     private var isPlayingVideo = false
     private var fullScreenEnabledForWindow = true
+    private var forceLandscapeEnabled = false
+
+    private fun applyAppOrientation() {
+        val target = if (isPlayingVideo && forceLandscapeEnabled) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (requestedOrientation != target) {
+            requestedOrientation = target
+        }
+    }
 
     private fun applyAppSystemBars() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
@@ -69,12 +82,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyAppOrientation()
         applyAppSystemBars()
     }
 
     fun setPlayingVideoState(playing: Boolean) {
         isPlayingVideo = playing
+        applyAppOrientation()
         applyAppSystemBars()
+    }
+
+    fun setForceLandscapeEnabled(enabled: Boolean) {
+        forceLandscapeEnabled = enabled
+        applyAppOrientation()
     }
 
     fun triggerPipMode() {
@@ -137,8 +157,15 @@ fun OpenIptvRootContent(
     val accentColorName by viewModel.accentColor.collectAsState()
     val backBehavior by viewModel.backBehavior.collectAsState()
     val uiStyle by viewModel.uiStyle.collectAsState()
+    val liquidGlassType by viewModel.liquidGlassType.collectAsState()
     val customTheme by viewModel.parsedCustomTheme.collectAsState()
     val panelColorName by viewModel.panelColor.collectAsState()
+    val forceLandscape by viewModel.forceLandscape.collectAsState()
+    val hostContext = LocalContext.current
+
+    LaunchedEffect(forceLandscape, hostContext) {
+        (hostContext as? MainActivity)?.setForceLandscapeEnabled(forceLandscape)
+    }
 
     LaunchedEffect(language) {
         AppLocaleHelper.applyLanguage(language)
@@ -245,7 +272,11 @@ fun OpenIptvRootContent(
             }
         }
 
-        CompositionLocalProvider(com.kraftplay.openiptv.ui.LocalIsAuto provides isAuto) {
+        CompositionLocalProvider(
+            com.kraftplay.openiptv.ui.LocalIsAuto provides isAuto,
+            com.kraftplay.openiptv.ui.LocalUiStyle provides uiStyle,
+            com.kraftplay.openiptv.ui.LocalLiquidGlassType provides liquidGlassType
+        ) {
             MaterialTheme(colorScheme = colorScheme) {
                 val navController = rememberNavController()
                 var backExitState by remember { mutableStateOf(BackExitPolicy.State()) }

@@ -105,7 +105,12 @@ object CatchupUrlBuilder {
         val newPath = if (path.endsWith("/mpegts", true)) {
             path.substringBeforeLast('/') + "/timeshift_abs-$startSec.ts"
         } else {
-            val base = path.substringBeforeLast('/').takeIf { it.isNotBlank() && it != path } ?: path.substringBeforeLast('.').trimEnd('/')
+            val lastSeg = path.substringAfterLast('/')
+            val base = if (lastSeg.contains('.')) {
+                path.substringBeforeLast('/').trimEnd('/')
+            } else {
+                path.trimEnd('/')
+            }
             "$base/archive-$startSec-$duration$ext"
         }
         return rebuild(uri, newPath)
@@ -121,7 +126,12 @@ object CatchupUrlBuilder {
             path.endsWith(".ts", true) || path.endsWith("/mpegts", true) -> ".ts"
             else -> ".m3u8"
         }
-        val base = path.substringBeforeLast('/').takeIf { it.isNotBlank() && it != path } ?: path.substringBeforeLast('.').trimEnd('/')
+        val lastSeg = path.substringAfterLast('/')
+        val base = if (lastSeg.contains('.')) {
+            path.substringBeforeLast('/').trimEnd('/')
+        } else {
+            path.trimEnd('/')
+        }
         val newPath = if (path.endsWith("/mpegts", true)) "$base/timeshift_abs-${System.currentTimeMillis() / 1000L - secondsBack}.ts"
             else "$base/timeshift_rel-$secondsBack$ext"
         return rebuild(uri, newPath)

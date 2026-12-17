@@ -28,62 +28,6 @@ class PlaylistRepository(
             url = "https://ngrch.github.io/iptv/ru.m3u",
             isSelected = true,
             autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "dimonovich-tv",
-            name = "Dimonovich (ТВ)",
-            url = "https://raw.githubusercontent.com/Dimonovich/TV/refs/heads/Dimonovich/FREE/TV",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "dimonovich-films",
-            name = "Dimonovich (Фильмы)",
-            url = "https://raw.githubusercontent.com/Dimonovich/TV/refs/heads/Dimonovich/FREE/FILMS.m3u",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "dimonovich-radio",
-            name = "Dimonovich (Радио)",
-            url = "https://raw.githubusercontent.com/Dimonovich/TV/refs/heads/Dimonovich/FREE/RADIO.m3u",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "smolnp-main",
-            name = "smolnp (Основной)",
-            url = "https://raw.githubusercontent.com/smolnp/IPTVru/refs/heads/gh-pages/IPTVru.m3u",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "smolnp-stable",
-            name = "smolnp (Стабильный)",
-            url = "https://raw.githubusercontent.com/smolnp/IPTVru/refs/heads/gh-pages/IPTVstable.m3u8",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "smolnp-mir",
-            name = "smolnp (Мировой)",
-            url = "https://raw.githubusercontent.com/smolnp/IPTVru/refs/heads/gh-pages/IPTVmir.m3u8",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "ngrch-music",
-            name = "ngrch (Музыка)",
-            url = "https://ngrch.github.io/iptv/music.m3u",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
-        ),
-        Playlist(
-            id = "ngrch-cartoons",
-            name = "ngrch (Мультфильмы)",
-            url = "https://ngrch.github.io/iptv/cartoons.m3u",
-            isSelected = false,
-            autoUpdateInterval = "On launch"
         )
     )
 

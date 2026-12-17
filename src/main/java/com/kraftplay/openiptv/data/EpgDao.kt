@@ -21,6 +21,9 @@ interface EpgDao {
     @Query("DELETE FROM epg_programs WHERE sourceUrl = :sourceUrl OR sourceUrlLower = LOWER(:sourceUrl)")
     suspend fun deleteBySourceUrl(sourceUrl: String)
 
+    @Query("DELETE FROM epg_programs WHERE sourceUrlLower IS NULL OR sourceUrlLower NOT IN (:activeSourcesLower)")
+    suspend fun deleteOrphanedSources(activeSourcesLower: List<String>)
+
     @Query("DELETE FROM epg_programs WHERE channelIdLower IN (:channelIdsLower)")
     suspend fun deleteByChannelIds(channelIdsLower: List<String>)
 

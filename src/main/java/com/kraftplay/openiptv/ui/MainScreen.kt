@@ -243,6 +243,8 @@ fun MainScreen(
     var showMoveFolderDialog by remember { mutableStateOf<String?>(null) }
     var showFolderLockDialog by remember { mutableStateOf<String?>(null) }
     var showMoveChannelDialog by remember { mutableStateOf<IptvChannel?>(null) }
+    val folderGridState = rememberLazyGridState()
+    val channelGridState = rememberLazyGridState()
 
     LaunchedEffect(showClock) {
         while (showClock) {
@@ -284,16 +286,22 @@ fun MainScreen(
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             val isGlass = uiStyle == "LiquidGlass"
+            val glassType = LocalLiquidGlassType.current
             Surface(
                 shape = RoundedCornerShape(if (isGlass) 24.dp else 16.dp),
-                color = if (isGlass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
                 tonalElevation = if (isGlass) 0.dp else 4.dp,
                 shadowElevation = if (isGlass) 0.dp else 6.dp,
-                border = BorderStroke(
+                border = if (isGlass) null else BorderStroke(
                     1.dp,
-                    if (isGlass) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (isGlass) Modifier.liquidGlass(RoundedCornerShape(24.dp), glassType, 24.dp)
+                        else Modifier
+                    )
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -455,18 +463,23 @@ fun MainScreen(
                 .padding(horizontal = 4.dp, vertical = 8.dp)
         ) {
             val isGlass = uiStyle == "LiquidGlass"
+            val glassType = LocalLiquidGlassType.current
             Surface(
                 shape = RoundedCornerShape(if (isGlass) 24.dp else 16.dp),
-                color = if (isGlass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
                 tonalElevation = if (isGlass) 0.dp else 6.dp,
                 shadowElevation = if (isGlass) 0.dp else 8.dp,
-                border = BorderStroke(
+                border = if (isGlass) null else BorderStroke(
                     1.dp,
-                    if (isGlass) Color.White.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(64.dp)
+                    .then(
+                        if (isGlass) Modifier.liquidGlass(RoundedCornerShape(24.dp), glassType, 24.dp)
+                        else Modifier
+                    )
             ) {
                 Column(
                     modifier = Modifier
@@ -737,6 +750,7 @@ fun MainScreen(
                                             when(category) {
                                                 "Favorites" -> Icon(Icons.Default.Favorite, null, modifier = Modifier.size(ScreenPresets.iconSize(isAuto).dp))
                                                 "Recent" -> Icon(Icons.Default.History, null, modifier = Modifier.size(ScreenPresets.iconSize(isAuto).dp))
+                                                "Audio" -> Icon(Icons.Default.Radio, null, modifier = Modifier.size(ScreenPresets.iconSize(isAuto).dp))
                                                 "MSX", "Prisma" -> Icon(Icons.Default.Public, null, modifier = Modifier.size(ScreenPresets.iconSize(isAuto).dp), tint = Color(0xFF00A2E8))
                                             }
                                         },
@@ -820,6 +834,7 @@ fun MainScreen(
                                             motionBlur = motionBlur,
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                             onChannelClick = onChannelClick,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -853,6 +868,7 @@ fun MainScreen(
                                     motionBlur = motionBlur,
                                     isLoading = isLoading,
                                     onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                     onChannelClick = onChannelClick,
                                     onChannelLongClick = { showChannelMenu = it },
                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -903,6 +919,7 @@ fun MainScreen(
                                             motionBlur = motionBlur,
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                             onChannelClick = onChannelClick,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -936,6 +953,7 @@ fun MainScreen(
                                     motionBlur = motionBlur,
                                     isLoading = isLoading,
                                     onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                     onChannelClick = onChannelClick,
                                     onChannelLongClick = { showChannelMenu = it },
                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -1002,6 +1020,7 @@ fun MainScreen(
                                             motionBlur = motionBlur,
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                             onChannelClick = onChannelClick,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -1035,6 +1054,7 @@ fun MainScreen(
                                     motionBlur = motionBlur,
                                     isLoading = isLoading,
                                     onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                     onChannelClick = onChannelClick,
                                     onChannelLongClick = { showChannelMenu = it },
                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -1101,6 +1121,7 @@ fun MainScreen(
                                                     motionBlur = motionBlur,
                                                     isLoading = isLoading,
                                                     onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                                     onChannelClick = onChannelClick,
                                                     onChannelLongClick = { showChannelMenu = it },
                                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -1134,6 +1155,7 @@ fun MainScreen(
                                             motionBlur = motionBlur,
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                             onChannelClick = onChannelClick,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -1149,7 +1171,6 @@ fun MainScreen(
                                 if (showFolderHeaderAndBack) {
                                     Text(stringResource(R.string.categories), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
                                 }
-                                val folderGridState = rememberLazyGridState()
                                 val folderBlurRadius by animateFloatAsState(
                                     targetValue = if (motionBlur && folderGridState.isScrollInProgress) 48f else 0f,
                                     animationSpec = tween(durationMillis = 80),
@@ -1249,6 +1270,7 @@ fun MainScreen(
                                                 motionBlur = motionBlur,
                                                 isLoading = isLoading,
                                                 onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                                 onChannelClick = onChannelClick,
                                                 onChannelLongClick = { showChannelMenu = it },
                                                 onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -1282,6 +1304,7 @@ fun MainScreen(
                                         motionBlur = motionBlur,
                                         isLoading = isLoading,
                                         onChannelFocused = { focusedPreviewChannel = it },
+gridState = channelGridState,
                                         onChannelClick = onChannelClick,
                                         onChannelLongClick = { showChannelMenu = it },
                                         onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
@@ -1450,6 +1473,7 @@ fun MainScreen(
                 ignoreLongPressRelease = false
             }
             val isGlass = uiStyle == "LiquidGlass"
+            val glassType = LocalLiquidGlassType.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1459,12 +1483,15 @@ fun MainScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(if (isGlass) 24.dp else 28.dp),
-                    color = if (isGlass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    color = if (isGlass) Color(0xFF141923).copy(alpha = 0.90f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                     tonalElevation = if (isGlass) 0.dp else 8.dp,
-                    border = if (isGlass) BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)) else null,
                     modifier = Modifier
                         .width(340.dp)
                         .padding(16.dp)
+                        .then(
+                            if (isGlass) Modifier.liquidGlass(RoundedCornerShape(24.dp), glassType, 24.dp)
+                            else Modifier
+                        )
                         .clickable(enabled = false, onClick = {})
                         .onPreviewKeyEvent { event ->
                             val keyCode = event.nativeKeyEvent.keyCode
@@ -1576,7 +1603,7 @@ fun MainScreen(
                         TvMenuItem(
                             onClick = { showEpgSchedule = channel; showChannelMenu = null },
                             icon = Icons.Default.List,
-                            text = "Full Schedule",
+                            text = tr("Программа передач"),
                             shapeName = badgeShape,
                             badgeColorName = badgeColor
                         )
@@ -1687,10 +1714,10 @@ fun MainScreen(
 
             InPageDialog(
                 onDismissRequest = { showEpgSchedule = null },
-                title = { Text("Schedule: ${channel.name}") },
+                title = { Text("${tr("Программа:")} ${channel.name}") },
                 text = {
                     if (schedule.isEmpty()) {
-                        Text("No programme information")
+                        Text(stringResource(R.string.no_program_info))
                     } else {
                         LazyColumn(modifier = Modifier.height(400.dp)) {
                             items(schedule) { program ->
@@ -1698,7 +1725,7 @@ fun MainScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(timeFormat.format(program.start), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         Spacer(Modifier.width(8.dp))
-                                        Text(program.title, fontWeight = FontWeight.Medium)
+                                        Text(program.title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
                                         Spacer(Modifier.weight(1f))
                                         if (program.endTime <= System.currentTimeMillis()) {
                                             val archiveUrl = CatchupUrlBuilder.build(
@@ -1712,7 +1739,7 @@ fun MainScreen(
                                                 TextButton(onClick = {
                                                     showEpgSchedule = null
                                                     onChannelClick(channel.copy(url = archiveUrl, name = "${channel.name} — ${program.title}"))
-                                                }) { Text("Archive") }
+                                                }) { Text(tr("Архив")) }
                                             }
                                         }
                                         IconButton(onClick = {
@@ -1728,8 +1755,15 @@ fun MainScreen(
                                             Icon(Icons.Default.NotificationsActive, stringResource(R.string.set_reminder))
                                         }
                                     }
-                                    if (program.description?.isNotEmpty() == true) {
-                                        Text(program.description, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                                    if (!program.description.isNullOrBlank()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            text = program.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 4,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -1818,6 +1852,7 @@ fun MainScreen(
                 ignoreLongPressRelease = false
             }
             val isGlass = uiStyle == "LiquidGlass"
+            val glassType = LocalLiquidGlassType.current
 
             Box(
                 modifier = Modifier
@@ -1828,12 +1863,15 @@ fun MainScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(if (isGlass) 24.dp else 28.dp),
-                    color = if (isGlass) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                    color = if (isGlass) Color(0xFF141923).copy(alpha = 0.90f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
                     tonalElevation = if (isGlass) 0.dp else 8.dp,
-                    border = if (isGlass) BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)) else null,
                     modifier = Modifier
                         .width(340.dp)
                         .padding(16.dp)
+                        .then(
+                            if (isGlass) Modifier.liquidGlass(RoundedCornerShape(24.dp), glassType, 24.dp)
+                            else Modifier
+                        )
                         .clickable(enabled = false, onClick = {})
                         .onPreviewKeyEvent { event ->
                             val keyCode = event.nativeKeyEvent.keyCode
@@ -2090,6 +2128,55 @@ fun MainScreen(
                 onConfirm = { query ->
                     isSearchExpanded = true
                     viewModel.updateSearchQuery(query)
+                }
+            )
+        }
+
+        val needsCountrySelection by viewModel.needsCountrySelection.collectAsState()
+        if (needsCountrySelection) {
+            InPageDialog(
+                onDismissRequest = { viewModel.dismissOnboardingCountry() },
+                title = {
+                    Text(
+                        text = tr("Выберите страну"),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(viewModel.availableCountries) { country ->
+                            Surface(
+                                onClick = { viewModel.selectOnboardingCountry(country) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Text(country.flag, fontSize = 20.sp)
+                                    Text(
+                                        text = if (I18n.isEnglish) country.nameEn else country.nameRu,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewModel.dismissOnboardingCountry() }) {
+                        Text(tr("Пропустить"))
+                    }
                 }
             )
         }

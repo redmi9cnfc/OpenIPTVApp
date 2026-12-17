@@ -91,20 +91,19 @@ fun HeroCard(
     val spec = remember(badgeShape) { WavySpec(parseShapeProfile(badgeShape), 10, 0.09f) }
 
     val activeUiStyle = if (uiStyle == "LiquidGlass" || LocalUiStyle.current == "LiquidGlass") "LiquidGlass" else "Material3"
+    val glassType = LocalLiquidGlassType.current
 
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(if (activeUiStyle == "LiquidGlass") container.copy(alpha = 0.35f) else container)
             .then(
                 if (activeUiStyle == "LiquidGlass") {
-                    Modifier.border(
-                        1.dp,
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.35f), Color.White.copy(alpha = 0.06f))),
-                        RoundedCornerShape(28.dp)
-                    )
-                } else Modifier
+                    Modifier.liquidGlass(RoundedCornerShape(28.dp), glassType, 28.dp, tintColor = container)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(container)
+                }
             )
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -178,6 +177,7 @@ fun GroupItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    var isFocused by remember { mutableStateOf(false) }
     val corner by animateDpAsState(
         if (pressed) (cornerRadiusDp - 6).coerceAtLeast(8).dp else cornerRadiusDp.dp,
         spring(dampingRatio = 0.6f, stiffness = 700f),
@@ -192,28 +192,31 @@ fun GroupItem(
     )
 
     val activeUiStyle = if (uiStyle == "LiquidGlass" || LocalUiStyle.current == "LiquidGlass") "LiquidGlass" else "Material3"
+    val glassType = LocalLiquidGlassType.current
 
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(corner))
-            .background(if (activeUiStyle == "LiquidGlass") cs.surfaceContainerHigh.copy(alpha = 0.30f) else cs.surfaceContainerHigh)
             .then(
-                if (activeUiStyle == "LiquidGlass") {
-                    Modifier.border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.35f),
-                                Color.White.copy(alpha = 0.06f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(corner)
-                    )
+                if (onClick != null) {
+                    Modifier
+                        .onFocusChanged { isFocused = it.isFocused }
+                        .scale(if (isFocused) 1.015f else 1f)
                 } else Modifier
             )
             .then(
-                if (glowAlpha > 0f) {
+                if (activeUiStyle == "LiquidGlass") {
+                    Modifier.liquidGlass(RoundedCornerShape(corner), glassType, corner, isFocused = isFocused, focusColor = cs.primary)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(corner))
+                        .background(if (isFocused) cs.surfaceContainerHighest else cs.surfaceContainerHigh)
+                }
+            )
+            .then(
+                if (isFocused && activeUiStyle != "LiquidGlass") {
+                    Modifier.border(2.5.dp, cs.primary, RoundedCornerShape(corner))
+                } else if (glowAlpha > 0f) {
                     Modifier.border(2.dp, cs.primary.copy(alpha = glowAlpha), RoundedCornerShape(corner))
                 } else Modifier
             )
@@ -358,6 +361,7 @@ fun ToggleItem(
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
+                modifier = Modifier.focusProperties { canFocus = false },
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                     checkedTrackColor = MaterialTheme.colorScheme.primary
@@ -507,14 +511,19 @@ fun ButtonGroup(
     ) {
         options.forEach { (id, label) ->
             val isSel = id == selected
+            var isFocused by remember { mutableStateOf(false) }
 
             val scale by animateFloatAsState(
-                if (isSel) 1.05f else 1f,
+                when {
+                    isFocused -> 1.07f
+                    isSel -> 1.05f
+                    else -> 1f
+                },
                 spring(dampingRatio = 0.6f, stiffness = 500f),
                 label = "buttonScale"
             )
             val corner by animateDpAsState(
-                if (isSel) 20.dp else 12.dp,
+                if (isSel || isFocused) 20.dp else 12.dp,
                 spring(dampingRatio = 0.6f, stiffness = 500f),
                 label = "buttonCorner"
             )
@@ -532,18 +541,25 @@ fun ButtonGroup(
 
             Box(
                 Modifier
+                    .onFocusChanged { isFocused = it.isFocused }
                     .scale(scale)
                     .heightIn(min = 40.dp)
                     .clip(RoundedCornerShape(corner))
                     .background(bg)
                     .then(
-                        if (activeUiStyle == "LiquidGlass") {
-                            Modifier.border(
+                        when {
+                            isFocused -> Modifier.border(
+                                width = 2.5.dp,
+                                color = if (isSel) Color.White else cs.primary,
+                                shape = RoundedCornerShape(corner)
+                            )
+                            activeUiStyle == "LiquidGlass" -> Modifier.border(
                                 width = 1.dp,
                                 color = if (isSel) cs.primary else Color.White.copy(alpha = 0.20f),
                                 shape = RoundedCornerShape(corner)
                             )
-                        } else Modifier
+                            else -> Modifier
+                        }
                     )
                     .clickable { onSelect(id) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -630,25 +646,26 @@ fun CategoryTile(
     )
 
     val activeUiStyle = if (uiStyle == "LiquidGlass" || LocalUiStyle.current == "LiquidGlass") "LiquidGlass" else "Material3"
+    val glassType = LocalLiquidGlassType.current
+    var isFocused by remember { mutableStateOf(false) }
 
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(corner))
-            .background(if (activeUiStyle == "LiquidGlass") cs.surfaceContainerHigh.copy(alpha = 0.30f) else cs.surfaceContainerHigh)
+            .onFocusChanged { isFocused = it.isFocused }
+            .scale(if (isFocused) 1.02f else 1f)
             .then(
                 if (activeUiStyle == "LiquidGlass") {
-                    Modifier.border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.35f),
-                                Color.White.copy(alpha = 0.06f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(corner)
-                    )
-                } else Modifier
+                    Modifier.liquidGlass(RoundedCornerShape(corner), glassType, corner, isFocused = isFocused, focusColor = cs.primary)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(corner))
+                        .background(if (isFocused) cs.surfaceContainerHighest else cs.surfaceContainerHigh)
+                        .then(
+                            if (isFocused) Modifier.border(2.5.dp, cs.primary, RoundedCornerShape(corner))
+                            else Modifier
+                        )
+                }
             )
             .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),

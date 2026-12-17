@@ -129,12 +129,16 @@ fun PlayerScreen(
     val wheelPrevAction by viewModel.wheelPrevAction.collectAsState()
     val wheelChannelUpAction by viewModel.wheelChannelUpAction.collectAsState()
     val wheelChannelDownAction by viewModel.wheelChannelDownAction.collectAsState()
+    val wheelPlayPauseAction by viewModel.wheelPlayPauseAction.collectAsState()
 
     val selectedPlaylists by viewModel.playlists.collectAsState()
     val selectedPlaylist = selectedPlaylists.firstOrNull { it.isSelected }
 
     var currentUrl by remember { mutableStateOf(url) }
     var archiveLiveUrl by remember { mutableStateOf<String?>(null) }
+    var archiveStartTimeMs by remember { mutableStateOf<Long?>(null) }
+    var archiveEndTimeMs by remember { mutableStateOf<Long?>(null) }
+    var archiveStreamStartMs by remember { mutableStateOf<Long?>(null) }
     val isArchivePlayback = archiveLiveUrl != null && currentUrl != archiveLiveUrl
     val decodedUrl = remember(currentUrl) {
         try {
@@ -169,14 +173,13 @@ fun PlayerScreen(
     val activity = remember(context) { context.findActivity() }
 
     LaunchedEffect(activity, forceLandscape) {
-        if (forceLandscape && activity != null) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
-    }
-
-    SideEffect {
-        if (forceLandscape && activity != null) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        if (activity != null) {
+            (activity as? com.kraftplay.openiptv.MainActivity)?.setForceLandscapeEnabled(forceLandscape)
+            activity.requestedOrientation = if (forceLandscape) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         }
     }
 
@@ -198,16 +201,17 @@ fun PlayerScreen(
     }
 
     DisposableEffect(activity, lifecycleOwner, forceLandscape) {
-        val previousOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         val window = activity?.window
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) applyImmersiveMode()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                applyImmersiveMode()
+                if (forceLandscape && activity != null) {
+                    activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         applyImmersiveMode()
-        if (forceLandscape && activity != null) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             if (window != null) {
@@ -217,8 +221,8 @@ fun PlayerScreen(
                 val controller = WindowInsetsControllerCompat(window, window.decorView)
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
-            if (forceLandscape && activity != null) {
-                activity.requestedOrientation = previousOrientation
+            if (activity != null) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
     }
@@ -230,10 +234,40 @@ fun PlayerScreen(
     var showInfoPanel by remember { mutableStateOf(true) }
     var archivePositionMs by remember { mutableLongStateOf(0L) }
     var archiveDurationMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(exoPlayer, isArchivePlayback) {
+    var isFiniteVodSeekable by remember { mutableStateOf(false) }
+    var isUserSeeking by remember { mutableStateOf(false) }
+    var hasVideoTrack by remember { mutableStateOf(true) }
+    var hasAudioTrack by remember { mutableStateOf(false) }
+    LaunchedEffect(exoPlayer, isArchivePlayback, archiveStartTimeMs, archiveEndTimeMs, archiveStreamStartMs) {
         while (true) {
-            archivePositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-            archiveDurationMs = exoPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+            val now = System.currentTimeMillis()
+            val progStart = archiveStartTimeMs
+            val progEnd = archiveEndTimeMs
+            if (isArchivePlayback && progStart != null) {
+                val effectiveEnd = minOf(progEnd ?: now, now)
+                val totalProgDur = (effectiveEnd - progStart).coerceAtLeast(0L)
+                val streamBase = archiveStreamStartMs ?: progStart
+                val streamOffset = (streamBase - progStart).coerceAtLeast(0L)
+                val playerPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                val playerDur = exoPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+                val effectiveDur = if (totalProgDur > 0L) totalProgDur else playerDur
+                if (!isUserSeeking) {
+                    archivePositionMs = if (effectiveDur > 0L) {
+                        (streamOffset + playerPos).coerceIn(0L, effectiveDur)
+                    } else {
+                        (streamOffset + playerPos).coerceAtLeast(0L)
+                    }
+                }
+                archiveDurationMs = effectiveDur
+                isFiniteVodSeekable = false
+            } else {
+                if (!isUserSeeking) {
+                    archivePositionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                }
+                val dur = exoPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+                archiveDurationMs = dur
+                isFiniteVodSeekable = !exoPlayer.isCurrentMediaItemLive && dur > 0L
+            }
             delay(500)
         }
     }
@@ -299,6 +333,9 @@ fun PlayerScreen(
             exoPlayer.pause()
         } else {
             archiveLiveUrl = null
+            archiveStartTimeMs = null
+            archiveEndTimeMs = null
+            archiveStreamStartMs = null
             currentUrl = targetChannel.url
         }
         userInteracted()
@@ -314,9 +351,75 @@ fun PlayerScreen(
             exoPlayer.pause()
         } else {
             archiveLiveUrl = null
+            archiveStartTimeMs = null
+            archiveEndTimeMs = null
+            archiveStreamStartMs = null
             currentUrl = targetChannel.url
         }
         userInteracted()
+    }
+
+    fun seekToPosition(targetOffsetMs: Long) {
+        val ch = currentChannel
+        val progStart = archiveStartTimeMs
+        if (isArchivePlayback && ch != null && progStart != null) {
+            val now = System.currentTimeMillis()
+            val effectiveEnd = minOf(archiveEndTimeMs ?: now, now)
+            val totalProgDur = (effectiveEnd - progStart).coerceAtLeast(0L)
+            val clampedOffset = if (totalProgDur > 0L) {
+                targetOffsetMs.coerceIn(0L, totalProgDur)
+            } else {
+                targetOffsetMs.coerceAtLeast(0L)
+            }
+            val streamBase = archiveStreamStartMs ?: progStart
+            val localTarget = clampedOffset - (streamBase - progStart)
+            val playerDur = exoPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+            if (exoPlayer.isCurrentMediaItemSeekable && playerDur > 0L && localTarget in 0L..playerDur) {
+                archivePositionMs = clampedOffset
+                exoPlayer.seekTo(localTarget)
+                return
+            }
+
+            val maxSafeStart = (now - 10_000L).coerceAtLeast(progStart)
+            val newStart = (progStart + clampedOffset).coerceIn(progStart, maxSafeStart)
+            val newEnd = archiveEndTimeMs ?: now
+            val effectiveMode = if (catchupMode.equals("Auto", true)) {
+                ch.catchup?.takeIf { value -> value.isNotBlank() && !value.equals("none", true) && !value.equals("0", true) }
+                    ?: if (!ch.catchupSource.isNullOrBlank()) "Default" else "Flussonic"
+            } else catchupMode
+            val rebuilt = CatchupUrlBuilder.build(
+                liveUrl = ch.url,
+                sourceTemplate = ch.catchupSource,
+                mode = effectiveMode,
+                startTimeMs = newStart,
+                endTimeMs = newEnd
+            ) ?: CatchupUrlBuilder.buildRelative(
+                liveUrl = ch.url,
+                mode = effectiveMode,
+                secondsBack = ((now - newStart) / 1000L).coerceAtLeast(10L)
+            )
+            if (rebuilt != null) {
+                archiveStreamStartMs = newStart
+                archivePositionMs = (newStart - progStart).coerceAtLeast(0L)
+                currentUrl = rebuilt
+                isBuffering = true
+                return
+            }
+        }
+        val dur = exoPlayer.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L
+        val clamped = if (dur > 0L) targetOffsetMs.coerceIn(0L, dur) else targetOffsetMs.coerceAtLeast(0L)
+        archivePositionMs = clamped
+        exoPlayer.seekTo(clamped)
+    }
+
+    fun seekByDelta(deltaMs: Long) {
+        val currentOffset = if (isArchivePlayback && archiveStartTimeMs != null) {
+            val streamBase = archiveStreamStartMs ?: archiveStartTimeMs!!
+            (streamBase - archiveStartTimeMs!!) + exoPlayer.currentPosition.coerceAtLeast(0L)
+        } else {
+            exoPlayer.currentPosition.coerceAtLeast(0L)
+        }
+        seekToPosition(currentOffset + deltaMs)
     }
 
     fun handleWheelAction(action: String) {
@@ -324,12 +427,12 @@ fun PlayerScreen(
         when (action) {
             "NextChannel" -> switchToNextChannel()
             "PrevChannel" -> switchToPreviousChannel()
-            "Skip10" -> exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(exoPlayer.duration.coerceAtLeast(0L)))
-            "Skip30" -> exoPlayer.seekTo((exoPlayer.currentPosition + 30_000L).coerceAtMost(exoPlayer.duration.coerceAtLeast(0L)))
-            "Skip60" -> exoPlayer.seekTo((exoPlayer.currentPosition + 60_000L).coerceAtMost(exoPlayer.duration.coerceAtLeast(0L)))
-            "Rewind10" -> exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
-            "Rewind30" -> exoPlayer.seekTo((exoPlayer.currentPosition - 30_000L).coerceAtLeast(0L))
-            "Rewind60" -> exoPlayer.seekTo((exoPlayer.currentPosition - 60_000L).coerceAtLeast(0L))
+            "Skip10" -> seekByDelta(10_000L)
+            "Skip30" -> seekByDelta(30_000L)
+            "Skip60" -> seekByDelta(60_000L)
+            "Rewind10" -> seekByDelta(-10_000L)
+            "Rewind30" -> seekByDelta(-30_000L)
+            "Rewind60" -> seekByDelta(-60_000L)
             else -> switchToNextChannel()
         }
     }
@@ -340,6 +443,9 @@ fun PlayerScreen(
                 val nextUrl = mediaItem?.mediaId
                 if (!nextUrl.isNullOrBlank() && nextUrl != currentUrl) {
                     archiveLiveUrl = null
+                    archiveStartTimeMs = null
+                    archiveEndTimeMs = null
+                    archiveStreamStartMs = null
                     currentUrl = nextUrl
                 }
             }
@@ -385,12 +491,17 @@ fun PlayerScreen(
             override fun onEvents(player: Player, events: Player.Events) {
                 if (events.contains(Player.EVENT_TRACKS_CHANGED) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED) || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) {
                     val currentPlayer = player as? ExoPlayer
-                    val videoFormat = currentPlayer?.currentTracks?.groups
-                        ?.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }
+                    val groups = currentPlayer?.currentTracks?.groups.orEmpty()
+                    if (groups.isNotEmpty()) {
+                        hasVideoTrack = groups.any { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }
+                        hasAudioTrack = groups.any { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+                    }
+                    val videoFormat = groups
+                        .firstOrNull { it.type == C.TRACK_TYPE_VIDEO }
                         ?.let { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let(group::getTrackFormat) }
                         ?: currentPlayer?.videoFormat
-                    val audioFormat = currentPlayer?.currentTracks?.groups
-                        ?.firstOrNull { it.type == C.TRACK_TYPE_AUDIO }
+                    val audioFormat = groups
+                        .firstOrNull { it.type == C.TRACK_TYPE_AUDIO }
                         ?.let { group -> (0 until group.length).firstOrNull { group.isTrackSelected(it) }?.let(group::getTrackFormat) }
                         ?: currentPlayer?.audioFormat
                     videoCodec = videoFormat?.codecs
@@ -414,8 +525,18 @@ fun PlayerScreen(
     LaunchedEffect(currentUrl, archiveLiveUrl, retryCount) {
         isBuffering = true
         playbackError = null
+        val ch = allChannels.find { it.url == currentUrl }
+            ?: archiveLiveUrl?.let { live -> allChannels.find { it.url == live } }
+        val isKnownRadio = ch != null && com.kraftplay.openiptv.domain.usecase.FilterChannelsUseCase.isAudioOrRadioChannel(ch)
+        hasVideoTrack = !isKnownRadio
+        hasAudioTrack = isKnownRadio
+        currentVideoSize = null
         val targetUrl = currentUrl
-        val decodedStreamUrl = runCatching { URLDecoder.decode(targetUrl, StandardCharsets.UTF_8.toString()) }.getOrDefault(targetUrl)
+        val decodedStreamUrl = if (targetUrl.startsWith("http%3A", ignoreCase = true) || targetUrl.startsWith("https%3A", ignoreCase = true)) {
+            runCatching { URLDecoder.decode(targetUrl, StandardCharsets.UTF_8.toString()) }.getOrDefault(targetUrl)
+        } else {
+            targetUrl
+        }
         val channel = allChannels.find { it.url == currentUrl }
             ?: archiveLiveUrl?.let { live -> allChannels.find { it.url == live } }
         com.kraftplay.openiptv.service.SharedPlayerManager.playStream(
@@ -568,7 +689,19 @@ fun PlayerScreen(
                             keyCode == android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> {
                         if (event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && event.nativeKeyEvent.repeatCount == 0) {
                             userInteracted()
-                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            when (wheelPlayPauseAction) {
+                                "Mute" -> {
+                                    exoPlayer.volume = if (exoPlayer.volume > 0f) 0f else audioVolumeBoost
+                                }
+                                "Reload" -> {
+                                    exoPlayer.stop()
+                                    exoPlayer.prepare()
+                                    exoPlayer.playWhenReady = true
+                                }
+                                else -> {
+                                    if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                }
+                            }
                         }
                         true
                     }
@@ -616,22 +749,28 @@ fun PlayerScreen(
             else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
         }
 
+        val isAudioOnly = !isBuffering && playbackError == null && hasAudioTrack && !hasVideoTrack && currentVideoSize == null
+
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize().background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
             val boxScope = this
-            val videoBoxModifier = when (aspectRatioMode) {
-                "Full Screen", "Fit", "Fill" -> Modifier.fillMaxSize()
-                else -> {
-                    val safeWidth = boxScope.maxWidth.value.coerceAtLeast(1f)
-                    val safeHeight = boxScope.maxHeight.value.coerceAtLeast(1f)
-                    val fittedWidth = minOf(safeWidth, safeHeight * targetRatio).coerceAtLeast(1f)
-                    val fittedHeight = (fittedWidth / targetRatio).coerceAtMost(safeHeight).coerceAtLeast(1f)
-                    Modifier
-                        .width(fittedWidth.dp)
-                        .height(fittedHeight.dp)
-                        .align(Alignment.Center)
+            val videoBoxModifier = if (isAudioOnly) {
+                Modifier.size(1.dp).align(Alignment.TopStart)
+            } else {
+                when (aspectRatioMode) {
+                    "Full Screen", "Fit", "Fill" -> Modifier.fillMaxSize()
+                    else -> {
+                        val safeWidth = boxScope.maxWidth.value.coerceAtLeast(1f)
+                        val safeHeight = boxScope.maxHeight.value.coerceAtLeast(1f)
+                        val fittedWidth = minOf(safeWidth, safeHeight * targetRatio).coerceAtLeast(1f)
+                        val fittedHeight = (fittedWidth / targetRatio).coerceAtMost(safeHeight).coerceAtLeast(1f)
+                        Modifier
+                            .width(fittedWidth.dp)
+                            .height(fittedHeight.dp)
+                            .align(Alignment.Center)
+                    }
                 }
             }
             AndroidView(
@@ -655,6 +794,152 @@ fun PlayerScreen(
                 },
                 modifier = videoBoxModifier
             )
+        }
+
+        if (isAudioOnly) {
+            val glassType = LocalLiquidGlassType.current
+            val isGlass = uiStyle == "LiquidGlass"
+            var radioArtAttempt by remember(currentUrl) { mutableIntStateOf(0) }
+            val seed = remember(currentUrl) { kotlin.math.abs(currentUrl.hashCode()) }
+            val randomArtUrl = when (radioArtAttempt) {
+                0 -> "https://picsum.photos/seed/$seed/600/360"
+                1 -> "https://loremflickr.com/600/360/music,abstract?lock=${seed % 1000}"
+                else -> currentChannel?.logoUrl
+            }
+            val radioArtRequest = remember(randomArtUrl) {
+                randomArtUrl?.let { artUrl ->
+                    coil.request.ImageRequest.Builder(context)
+                        .data(artUrl)
+                        .addHeader("User-Agent", "Mozilla/5.0 (Android 14; Mobile) OpenIPTV")
+                        .crossfade(true)
+                        .build()
+                }
+            }
+            val radioShape = RoundedCornerShape(24.dp)
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = radioShape,
+                    color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                    tonalElevation = if (isGlass) 0.dp else 10.dp,
+                    modifier = Modifier
+                        .widthIn(min = 280.dp, max = 380.dp)
+                        .padding(20.dp)
+                        .then(
+                            if (isGlass) Modifier.liquidGlass(radioShape, glassType, 24.dp)
+                            else Modifier
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                                modifier = Modifier.size(56.dp)
+                            )
+                            AsyncImage(
+                                model = radioArtRequest,
+                                contentDescription = null,
+                                onError = {
+                                    if (radioArtAttempt < 2) radioArtAttempt += 1
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+
+                        Text(
+                            text = currentChannel?.name ?: tr("Радио"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+
+                        val radioSubtitle = currentPrograms[currentUrl]?.title?.takeIf { it.isNotBlank() }
+                            ?: "${tr("Аудио / Радио")} • $audioCodec"
+                        Text(
+                            text = radioSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+
+                        if ((isArchivePlayback || isFiniteVodSeekable) && archiveDurationMs > 0L) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = formatPlaybackTime(archivePositionMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Slider(
+                                    value = archivePositionMs.coerceIn(0L, archiveDurationMs).toFloat(),
+                                    onValueChange = {
+                                        isUserSeeking = true
+                                        archivePositionMs = it.toLong()
+                                    },
+                                    onValueChangeFinished = {
+                                        seekToPosition(archivePositionMs)
+                                        isUserSeeking = false
+                                    },
+                                    valueRange = 0f..archiveDurationMs.toFloat(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    text = formatPlaybackTime(archiveDurationMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (isPlaying) tr("Остановить") else tr("Играть"))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    exoPlayer.stop()
+                                    onExitChannel()
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(tr("Выйти"))
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (isBuffering && playbackError == null) {
@@ -787,6 +1072,9 @@ fun PlayerScreen(
                                         exoPlayer.pause()
                                     } else {
                                         archiveLiveUrl = null
+                                        archiveStartTimeMs = null
+                                        archiveEndTimeMs = null
+                                        archiveStreamStartMs = null
                                         currentUrl = fullChannel.url
                                     }
                                 }
@@ -801,12 +1089,11 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isArchivePlayback) {
+                    if (isArchivePlayback || isFiniteVodSeekable) {
                         ExpressivePlaybackButton(
                             onClick = {
                                 userInteracted()
-                                val position = exoPlayer.currentPosition
-                                exoPlayer.seekTo((position - 10_000L).coerceAtLeast(0L))
+                                seekByDelta(-30_000L)
                             },
                             icon = Icons.Rounded.FastRewind,
                             size = 56.dp,
@@ -814,31 +1101,34 @@ fun PlayerScreen(
                             rotationEnabled = iconRotationEnabled
                         )
 
-                        ExpressivePlaybackButton(
-                            onClick = {
-                                userInteracted()
-                                val liveUrl = archiveLiveUrl
-                                if (liveUrl != null) {
-                                    currentUrl = liveUrl
-                                    archiveLiveUrl = null
-                                } else {
-                                    exoPlayer.seekToDefaultPosition()
-                                }
-                            },
-                            icon = Icons.Rounded.FastForward,
-                            size = 64.dp,
-                            focusRequester = focusRequester,
-                            accent = true,
-                            badgeShape = badgeShape,
-                            rotationEnabled = iconRotationEnabled
-                        )
+                        if (isArchivePlayback) {
+                            ExpressivePlaybackButton(
+                                onClick = {
+                                    userInteracted()
+                                    val liveUrl = archiveLiveUrl
+                                    if (liveUrl != null) {
+                                        currentUrl = liveUrl
+                                        archiveLiveUrl = null
+                                        archiveStartTimeMs = null
+                                        archiveEndTimeMs = null
+                                        archiveStreamStartMs = null
+                                    } else {
+                                        exoPlayer.seekToDefaultPosition()
+                                    }
+                                },
+                                icon = Icons.Rounded.LiveTv,
+                                size = 64.dp,
+                                focusRequester = focusRequester,
+                                accent = true,
+                                badgeShape = badgeShape,
+                                rotationEnabled = iconRotationEnabled
+                            )
+                        }
 
                         ExpressivePlaybackButton(
                             onClick = {
                                 userInteracted()
-                                val duration = exoPlayer.duration
-                                val target = exoPlayer.currentPosition + 10_000L
-                                exoPlayer.seekTo(if (duration > 0L) target.coerceAtMost(duration) else target)
+                                seekByDelta(30_000L)
                             },
                             icon = Icons.Rounded.FastForward,
                             size = 56.dp,
@@ -874,7 +1164,7 @@ fun PlayerScreen(
                         .focusGroup()
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    if (isArchivePlayback && archiveDurationMs > 0L) {
+                    if ((isArchivePlayback || isFiniteVodSeekable) && archiveDurationMs > 0L) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -899,14 +1189,32 @@ fun PlayerScreen(
                                 Slider(
                                     value = archivePositionMs.coerceIn(0L, archiveDurationMs).toFloat(),
                                     onValueChange = { value ->
+                                        isUserSeeking = true
                                         archivePositionMs = value.toLong()
                                         userInteracted()
                                     },
                                     onValueChangeFinished = {
-                                        exoPlayer.seekTo(archivePositionMs.coerceIn(0L, archiveDurationMs))
+                                        seekToPosition(archivePositionMs)
+                                        isUserSeeking = false
                                     },
                                     valueRange = 0f..archiveDurationMs.toFloat(),
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { keyEvent ->
+                                        if (keyEvent.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                                            when (keyEvent.nativeKeyEvent.keyCode) {
+                                                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                                    userInteracted()
+                                                    seekByDelta(30_000L)
+                                                    true
+                                                }
+                                                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
+                                                    userInteracted()
+                                                    seekByDelta(-30_000L)
+                                                    true
+                                                }
+                                                else -> false
+                                            }
+                                        } else false
+                                    },
                                     colors = SliderDefaults.colors(
                                         thumbColor = MaterialTheme.colorScheme.primary,
                                         activeTrackColor = Color.Transparent,
@@ -979,7 +1287,7 @@ fun PlayerScreen(
                                 }
                                 if (nextProg != null) {
                                     Text(
-                                        "${tr("Следующая:")} ${nextProg.title} (${timeFormat.format(nextProg.start)})",
+                                        "${tr("Далее:")} ${nextProg.title} (${timeFormat.format(nextProg.start)})",
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
@@ -1169,6 +1477,9 @@ fun PlayerScreen(
                                                     )
                                                     if (archiveUrl != null) {
                                                         if (archiveLiveUrl == null) archiveLiveUrl = ch.url
+                                                        archiveStartTimeMs = archivedProgram.startTime
+                                                        archiveEndTimeMs = archivedProgram.endTime
+                                                        archiveStreamStartMs = archivedProgram.startTime
                                                         currentUrl = archiveUrl
                                                         showArchiveDialog = false
                                                         playbackError = null
@@ -1272,6 +1583,9 @@ fun PlayerScreen(
 
                                                 if (archiveUrl != null) {
                                                     if (archiveLiveUrl == null) archiveLiveUrl = ch.url
+                                                    archiveStartTimeMs = startTimeMs
+                                                    archiveEndTimeMs = endTimeMs
+                                                    archiveStreamStartMs = startTimeMs
                                                     currentUrl = archiveUrl
                                                     showArchiveDialog = false
                                                     playbackError = null

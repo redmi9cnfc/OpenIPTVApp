@@ -308,7 +308,8 @@ fun AddDialog(
     onUrl: (String) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
-    isAuto: Boolean = false
+    isAuto: Boolean = false,
+    confirmText: String = tr("Добавить плейлист")
 ) {
     InPageDialog(
         onDismissRequest = onDismiss,
@@ -329,7 +330,7 @@ fun AddDialog(
                 )
             }
         },
-        confirmButton = { Button(onClick = onConfirm) { Text(tr("Добавить плейлист")) } },
+        confirmButton = { Button(onClick = onConfirm) { Text(confirmText) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } }
     )
 }

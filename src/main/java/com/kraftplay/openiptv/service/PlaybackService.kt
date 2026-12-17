@@ -357,6 +357,27 @@ open class PlaybackService : MediaLibraryService() {
                             }
                             return true
                         }
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                            val ppAction = prefs.getString("wheel_play_pause_action", "PlayPause") ?: "PlayPause"
+                            when (ppAction) {
+                                "Mute" -> player.volume = if (player.volume > 0f) 0f else 1f
+                                "Reload" -> {
+                                    player.stop()
+                                    player.prepare()
+                                    player.play()
+                                }
+                                else -> if (player.isPlaying) player.pause() else player.play()
+                            }
+                            return true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                            player.seekTo((player.currentPosition + 10_000L).coerceAtMost(player.duration.coerceAtLeast(0L)))
+                            return true
+                        }
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                            player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
+                            return true
+                        }
                     }
                 }
                 super.onMediaButtonEvent(session, controllerInfo, intent)

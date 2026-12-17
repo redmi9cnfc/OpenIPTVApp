@@ -23,6 +23,7 @@ object XmlTvParser {
         futureLimit: Long = Long.MAX_VALUE,
         sourceUrl: String? = null,
         onChannelNamesParsed: (suspend (Map<String, List<String>>) -> Unit)? = null,
+        onChannelIconsParsed: (suspend (Map<String, String>) -> Unit)? = null,
         onBatchReady: suspend (List<EpgProgram>) -> Unit
     ) {
         val bis = if (inputStream is BufferedInputStream) inputStream else BufferedInputStream(inputStream, 64 * 1024)
@@ -40,6 +41,7 @@ object XmlTvParser {
 
         val batch = mutableListOf<EpgProgram>()
         val channelNames = mutableMapOf<String, List<String>>()
+        val channelIcons = mutableMapOf<String, String>()
         val maxBatchSize = 5000
 
         try {
@@ -54,20 +56,41 @@ object XmlTvParser {
                         "channel" -> {
                             val channelId = parser.getAttributeValue(null, "id")?.trim().orEmpty()
                             val names = mutableListOf<String>()
+                            var channelIconUrl: String? = null
                             var event = parser.next()
                             while (!(event == XmlPullParser.END_TAG && parser.name == "channel")) {
                                 if (event == XmlPullParser.START_TAG) {
-                                    if (parser.name == "display-name") {
-                                        val name = readText(parser)
-                                        if (name.isNotBlank()) names.add(name)
-                                    } else {
-                                        skip(parser)
+                                    when (parser.name) {
+                                        "display-name" -> {
+                                            val name = readText(parser)
+                                            if (name.isNotBlank()) names.add(name)
+                                        }
+                                        "icon" -> {
+                                            val src = parser.getAttributeValue(null, "src")?.trim()
+                                            if (!src.isNullOrBlank() && channelIconUrl == null) {
+                                                channelIconUrl = src
+                                            }
+                                            skip(parser)
+                                        }
+                                        else -> skip(parser)
                                     }
                                 }
                                 event = parser.next()
                             }
-                            if (channelId.isNotBlank() && names.isNotEmpty()) {
-                                channelNames[channelId.lowercase(Locale.ROOT)] = names
+                            if (channelId.isNotBlank()) {
+                                val idKey = channelId.lowercase(Locale.ROOT)
+                                if (names.isNotEmpty()) {
+                                    channelNames[idKey] = names
+                                }
+                                if (!channelIconUrl.isNullOrBlank()) {
+                                    channelIcons[idKey] = channelIconUrl
+                                    names.forEach { n ->
+                                        val nameKey = n.lowercase(Locale.ROOT).trim()
+                                        if (nameKey.isNotEmpty() && !channelIcons.containsKey(nameKey)) {
+                                            channelIcons[nameKey] = channelIconUrl
+                                        }
+                                    }
+                                }
                             }
                         }
                         "programme" -> {
@@ -125,6 +148,9 @@ object XmlTvParser {
             }
             if (channelNames.isNotEmpty() && onChannelNamesParsed != null) {
                 onChannelNamesParsed(HashMap(channelNames))
+            }
+            if (channelIcons.isNotEmpty() && onChannelIconsParsed != null) {
+                onChannelIconsParsed(HashMap(channelIcons))
             }
             if (batch.isNotEmpty()) {
                 onBatchReady(ArrayList(batch))

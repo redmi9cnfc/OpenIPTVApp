@@ -57,8 +57,11 @@ import com.kraftplay.openiptv.model.EpgProgram
 import com.kraftplay.openiptv.model.IptvChannel
 import com.kraftplay.openiptv.ui.EpgProgressBar
 import com.kraftplay.openiptv.ui.IconBadge
+import com.kraftplay.openiptv.ui.LocalLiquidGlassType
 import com.kraftplay.openiptv.ui.LocalUiStyle
 import com.kraftplay.openiptv.ui.getCategoryDisplayName
+import com.kraftplay.openiptv.ui.liquidGlass
+import com.kraftplay.openiptv.ui.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -82,20 +85,34 @@ fun CategoryFolderCard(
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     val keyScope = rememberCoroutineScope()
     val cardShape = if (uiStyle == "LiquidGlass") RoundedCornerShape(24.dp) else MaterialTheme.shapes.medium
+    val isGlass = uiStyle == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
 
     Surface(
         shape = cardShape,
-        tonalElevation = if (uiStyle == "LiquidGlass") 0.dp else (if (isFocused) 8.dp else 1.dp),
-        color = if (uiStyle == "LiquidGlass") Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = if (isGlass) 0.dp else (if (isFocused) 8.dp else 1.dp),
+        color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier
             .fillMaxWidth()
             .height(110.dp)
             .onFocusChanged { isFocused = it.isFocused }
             .scale(if (isFocused) 1.08f else 1f)
-            .border(
-                width = if (isFocused) 3.dp else (if (uiStyle == "LiquidGlass") 1.dp else 0.dp),
-                color = if (isFocused) MaterialTheme.colorScheme.primary else (if (uiStyle == "LiquidGlass") Color.White.copy(alpha = 0.30f) else Color.Transparent),
-                shape = cardShape
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(
+                        shape = cardShape,
+                        glassType = glassType,
+                        cornerRadiusDp = 24.dp,
+                        isFocused = isFocused,
+                        focusColor = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Modifier.border(
+                        width = if (isFocused) 3.dp else 0.dp,
+                        color = if (isFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        shape = cardShape
+                    )
+                }
             )
             .focusable()
             .onPreviewKeyEvent { event ->
@@ -200,13 +217,15 @@ fun TvMenuItem(
     var isFocused by remember { mutableStateOf(false) }
     var isKeyDownOnMe by remember { mutableStateOf(false) }
     val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
+    val itemShape = RoundedCornerShape(if (isGlass) 20.dp else 16.dp)
 
     Surface(
-        shape = RoundedCornerShape(if (isGlass) 20.dp else 16.dp),
+        shape = itemShape,
         color = when {
             isFocused && isGlass -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             isFocused -> MaterialTheme.colorScheme.primaryContainer
-            isGlass -> Color.White.copy(alpha = 0.08f)
+            isGlass -> Color.Transparent
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
         modifier = modifier
@@ -214,10 +233,22 @@ fun TvMenuItem(
             .padding(vertical = 3.dp)
             .onFocusChanged { isFocused = it.isFocused }
             .scale(if (isFocused) 1.03f else 1f)
-            .border(
-                width = if (isFocused) 2.dp else (if (isGlass) 1.dp else 0.dp),
-                color = if (isFocused) MaterialTheme.colorScheme.primary else (if (isGlass) Color.White.copy(alpha = 0.30f) else Color.Transparent),
-                shape = RoundedCornerShape(if (isGlass) 20.dp else 16.dp)
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(
+                        shape = itemShape,
+                        glassType = glassType,
+                        cornerRadiusDp = 20.dp,
+                        isFocused = isFocused,
+                        focusColor = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Modifier.border(
+                        width = if (isFocused) 2.dp else 0.dp,
+                        color = if (isFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        shape = itemShape
+                    )
+                }
             )
             .onPreviewKeyEvent { event ->
                 val keyCode = event.nativeKeyEvent.keyCode
@@ -326,10 +357,13 @@ fun ChannelCard(
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     val keyScope = rememberCoroutineScope()
 
+    val isGlass = uiStyle == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
+
     Surface(
         shape = cardShape,
-        tonalElevation = if (uiStyle == "LiquidGlass") 0.dp else (if (isFocused) 8.dp else 1.dp),
-        color = if (uiStyle == "LiquidGlass") Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface,
+        tonalElevation = if (isGlass) 0.dp else (if (isFocused) 8.dp else 1.dp),
+        color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
@@ -338,10 +372,22 @@ fun ChannelCard(
                 if (it.isFocused) onFocus?.invoke()
             }
             .scale(if (isFocused) scaleIntensity else 1f)
-            .border(
-                width = if (isFocused && glowEnabled) 3.dp else (if (uiStyle == "LiquidGlass") 1.dp else 0.dp),
-                color = if (isFocused && glowEnabled) MaterialTheme.colorScheme.primary else (if (uiStyle == "LiquidGlass") Color.White.copy(alpha = 0.30f) else Color.Transparent),
-                shape = cardShape
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(
+                        shape = cardShape,
+                        glassType = glassType,
+                        cornerRadiusDp = 24.dp,
+                        isFocused = isFocused && glowEnabled,
+                        focusColor = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Modifier.border(
+                        width = if (isFocused && glowEnabled) 3.dp else 0.dp,
+                        color = if (isFocused && glowEnabled) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        shape = cardShape
+                    )
+                }
             )
             // Handle remote OK before clickable semantics. Some TV remotes do not
             // emit repeat events, so use a timer rather than relying on repeatCount.
@@ -388,6 +434,17 @@ fun ChannelCard(
             )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            val chCatchup = channel.catchup?.trim()?.lowercase(Locale.ROOT)
+            val isExplicitlyDisabled = chCatchup == "none" || chCatchup == "0" || chCatchup == "false"
+            val hasCatchup = !isExplicitlyDisabled && (
+                !channel.catchupSource.isNullOrBlank() ||
+                    !channel.catchup.isNullOrBlank() ||
+                    (channel.catchupDays != null && channel.catchupDays > 0) ||
+                    channel.url.contains("timeshift", ignoreCase = true) ||
+                    channel.url.contains("catchup", ignoreCase = true) ||
+                    channel.url.contains("archive", ignoreCase = true)
+                )
+
             if (isListLayout) {
                 Row(
                     modifier = Modifier.fillMaxSize().padding(horizontal = if (listSize == "CompactList2") 5.dp else 9.dp, vertical = 4.dp),
@@ -412,6 +469,7 @@ fun ChannelCard(
                             Text(stringResource(R.string.no_program_info), maxLines = 1, fontSize = (fontSize - 3).coerceAtLeast(8f).sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                    if (hasCatchup) Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                     if (channel.isFavorite) Icon(Icons.Default.Favorite, null, tint = Color.Red, modifier = Modifier.size(14.dp))
                     if (channel.isPinned) Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                 }
@@ -430,29 +488,6 @@ fun ChannelCard(
                             modifier = Modifier.fillMaxSize().padding(8.dp),
                             contentScale = ContentScale.Fit
                         )
-                        val chCatchup = channel.catchup?.trim()?.lowercase(Locale.ROOT)
-                        val isExplicitlyDisabled = chCatchup == "none" || chCatchup == "0" || chCatchup == "false"
-                        val hasCatchup = !isExplicitlyDisabled && (
-                            !channel.catchupSource.isNullOrBlank() ||
-                                !channel.catchup.isNullOrBlank() ||
-                                (channel.catchupDays != null && channel.catchupDays > 0)
-                            )
-                        if (hasCatchup) {
-                            Surface(
-                                modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(18.dp),
-                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                                shape = RoundedCornerShape(5.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
@@ -494,7 +529,7 @@ fun ChannelCard(
 
                         if (nextProgram != null) {
                             Text(
-                                text = "Next: ${nextProgram.title}",
+                                text = "${tr("Далее:")} ${nextProgram.title}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = (fontSize - 4).sp),
                                 maxLines = 1,
                                 color = Color.Gray
@@ -502,7 +537,7 @@ fun ChannelCard(
                         }
                     } else {
                         Text(
-                            text = "No programme information",
+                            text = stringResource(R.string.no_program_info),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = (fontSize - 2).sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -510,30 +545,35 @@ fun ChannelCard(
                 }
             }
 
-            if (viewingTime > 0) {
+            if (!isListLayout && viewingTime > 0) {
                 val hours = viewingTime / 3600
                 val minutes = (viewingTime % 3600) / 60
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                     shape = CircleShape,
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
                 ) {
                     Text(
                         text = String.format(Locale.US, "⏱ %02d:%02d h", hours, minutes),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                     )
                 }
             }
 
-            Row(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (channel.isPinned) {
-                    Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                }
-                if (channel.isFavorite) {
-                    Icon(Icons.Default.Favorite, null, tint = Color.Red, modifier = Modifier.size(16.dp))
+            if (!isListLayout) {
+                Row(modifier = Modifier.align(Alignment.TopEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (hasCatchup) {
+                        Icon(Icons.Default.History, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    }
+                    if (channel.isPinned) {
+                        Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    }
+                    if (channel.isFavorite) {
+                        Icon(Icons.Default.Favorite, null, tint = Color.Red, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
