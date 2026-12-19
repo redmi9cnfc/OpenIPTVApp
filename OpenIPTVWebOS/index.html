@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#121212">
+  <title>OpenIPTV</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <style id="dynamic-theme-css"></style>
+</head>
+<body>
+  <!-- Ambient Floating Orbs & Seasonal Effects Canvas -->
+  <div id="ambient-canvas">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+  </div>
+  <canvas id="seasonal-canvas"></canvas>
+
+  <!-- Main Application Shell -->
+  <div id="app" class="bar-top">
+    <!-- Control Bar (Top / Bottom / Left Rail) -->
+    <div class="control-bar-wrap" id="main-bar-wrap">
+      <header class="control-bar glass-surface" id="main-control-bar"></header>
+    </div>
+
+    <!-- Main Screen -->
+    <main class="screen active" id="screen-main">
+      <div class="search-bar glass-surface" id="main-search-bar">
+        <span id="search-bar-icon"></span>
+        <input type="text" id="main-search-input" autocomplete="off" spellcheck="false" />
+        <button class="icon-btn focusable" id="main-search-clear" type="button" title="Clear"></button>
+      </div>
+      <div class="main-body" id="main-body">
+        <aside class="sidebar-cats" id="sidebar-cats" style="display:none;"></aside>
+        <section class="main-content" id="main-content"></section>
+        <aside class="preview-pane glass-surface" id="preview-pane" style="display:none;">
+          <div class="preview-video-box">
+            <video id="preview-video" playsinline muted autoplay></video>
+          </div>
+          <div id="preview-info"></div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- Settings Screen -->
+    <section class="screen" id="screen-settings">
+      <div class="settings-header" id="settings-header"></div>
+      <div class="settings-body" id="settings-body"></div>
+    </section>
+
+    <!-- Integrated Portal Screen (YouTube / RuTube / Browser / MSX) -->
+    <section class="screen" id="screen-portal">
+      <div class="portal-header" id="portal-header"></div>
+      <div class="portal-notice" id="portal-notice"></div>
+      <div id="portal-content" style="flex:1;display:flex;flex-direction:column;min-height:0;"></div>
+    </section>
+  </div>
+
+  <!-- Fullscreen Player Screen -->
+  <section class="screen" id="screen-player">
+    <video id="player-video" playsinline autoplay></video>
+    <div class="numeric-osd" id="numeric-osd"></div>
+    <div class="player-status" id="player-status">
+      <div class="expressive-spinner"></div>
+      <div id="player-status-text" style="font-size:1.15em;font-weight:700;color:#fff;"></div>
+    </div>
+    <div class="player-hud" id="player-hud">
+      <div class="player-hud-top">
+        <button class="player-round-btn focusable btn-focus-scale" id="player-back-btn" type="button"></button>
+        <div class="player-hud-card glass-surface" style="padding:10px 20px;display:flex;align-items:center;gap:14px;">
+          <span id="player-live-badge"></span>
+          <span id="player-clock" style="font-weight:800;font-size:1.15em;"></span>
+        </div>
+      </div>
+      <div class="player-hud-card glass-surface player-bottom-card" id="player-bottom-card"></div>
+    </div>
+    <aside class="quick-channel-drawer" id="quick-channel-drawer">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <h2 id="quick-drawer-title" style="font-size:1.25em;font-weight:800;"></h2>
+        <button class="player-round-btn focusable" id="quick-drawer-close" type="button"></button>
+      </div>
+      <div class="quick-list" id="quick-list"></div>
+    </aside>
+  </section>
+
+  <!-- Generic Modal Container -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal-box glass-surface" id="modal-box" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="playlist-file-input" accept=".m3u,.m3u8,.txt,.gz" style="display:none;">
+  <input type="file" id="backup-file-input" accept=".json,application/json" style="display:none;">
+
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <!-- Scripts (dependency order) -->
+  <script src="js/polyfills.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/gunzip.js"></script>
+  <script src="js/parsers.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

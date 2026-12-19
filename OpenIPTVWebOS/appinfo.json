@@ -1,0 +1,22 @@
+{
+  "id": "com.kraftplay.openiptv",
+  "version": "6.3.0",
+  "vendor": "KraftPlay",
+  "type": "web",
+  "main": "index.html",
+  "title": "OpenIPTV",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "splashBackground": "splash.png",
+  "iconColor": "#2196F3",
+  "bgColor": "#121212",
+  "uiRevision": 2,
+  "resolution": "1920x1080",
+  "handlesRelaunch": false,
+  "disableBackHistoryAPI": true,
+  "requiredPermissions": [
+    "time.query",
+    "activity.operation",
+    "application.launcher"
+  ]
+}
