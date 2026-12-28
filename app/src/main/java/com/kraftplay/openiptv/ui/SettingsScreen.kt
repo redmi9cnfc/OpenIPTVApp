@@ -121,6 +121,7 @@ fun SettingsScreen(
     val accentColor by viewModel.accentColor.collectAsState()
     val uiStyle by viewModel.uiStyle.collectAsState()
     val liquidGlassType by viewModel.liquidGlassType.collectAsState()
+    val liquidGlassEdgeMode by viewModel.liquidGlassEdgeMode.collectAsState()
     val catDisplayMode by viewModel.categoryDisplayMode.collectAsState()
     val customThemeJson by viewModel.customThemeJson.collectAsState()
     val aspectRatioMode by viewModel.aspectRatioMode.collectAsState()
@@ -684,7 +685,7 @@ fun SettingsScreen(
                                             stats = listOf(
                                                 "Плейлисты" to "${playlists.count { it.enabled }}",
                                                 "EPG" to "${epgSources.count { it.enabled }}",
-                                                tr("Версия") to "6.4",
+                                                tr("Версия") to "6.5",
                                                 "Тема" to themeMode
                                             ),
                                             badgeShape = badgeShape,
@@ -760,6 +761,10 @@ fun SettingsScreen(
                                                                     } else {
                                                                         viewModel.selectPlaylist(playlist.id)
                                                                     }
+                                                                },
+                                                                onRefresh = {
+                                                                    viewModel.loadPlaylist(playlist.url)
+                                                                    Toast.makeText(context, tr("Обновление плейлиста..."), Toast.LENGTH_SHORT).show()
                                                                 },
                                                                 onSettings = { editingPlaylist = playlist },
                                                                 onDelete = { viewModel.deletePlaylist(playlist.id) },
@@ -851,6 +856,10 @@ fun SettingsScreen(
                                                                 url = source.url,
                                                                 enabled = source.enabled,
                                                                 hasPassword = !source.password.isNullOrBlank(),
+                                                                onRefresh = {
+                                                                    viewModel.refreshAllEpg(force = true)
+                                                                    Toast.makeText(context, tr("Обновление EPG..."), Toast.LENGTH_SHORT).show()
+                                                                },
                                                                 onSettings = { editingEpgSource = source },
                                                                 onDelete = { viewModel.deleteEpgSource(source.id) },
                                                                 badgeShape = badgeShape,
@@ -986,6 +995,21 @@ fun SettingsScreen(
                                                                 ),
                                                                 selected = liquidGlassType,
                                                                 onSelect = { viewModel.updateSetting("liquid_glass_type", it) },
+                                                                shapeName = badgeShape,
+                                                                badgeColorName = badgeColor,
+                                                                rotationEnabled = iconRotationEnabled,
+                                                                uiStyle = uiStyle
+                                                            )
+                                                            ChoiceItem(
+                                                                icon = Icons.Rounded.AutoAwesome,
+                                                                title = tr("Края жидкого стекла"),
+                                                                subtitle = tr("Эффект кромки: блеск скраю или вывернутые края"),
+                                                                options = listOf(
+                                                                    "Shine" to tr("Блеск скраю"),
+                                                                    "Curved" to tr("Края выворачиваются")
+                                                                ),
+                                                                selected = liquidGlassEdgeMode,
+                                                                onSelect = { viewModel.updateSetting("liquid_glass_edge_mode", it) },
                                                                 shapeName = badgeShape,
                                                                 badgeColorName = badgeColor,
                                                                 rotationEnabled = iconRotationEnabled,
@@ -1247,7 +1271,9 @@ fun SettingsScreen(
                                                                 "SimpleList" to "Простой список",
                                                                 "CompactList" to "Компактный",
                                                                 "SideBySide" to "Рядом",
-                                                                "LargeCards" to "Большие карточки"
+                                                                "LargeCards" to "Большие карточки",
+                                                                "Small5" to tr("Маленькие (5 в ряд)"),
+                                                                "Tiny6" to tr("Очень маленькие (6 в ряд)")
                                                             ),
                                                             selected = listSize,
                                                             onSelect = { viewModel.updateSetting("list_size", it) },
@@ -1419,6 +1445,18 @@ fun SettingsScreen(
                                                             ),
                                                             selected = bufferingLevel,
                                                             onSelect = { viewModel.updateSetting("buffering_level", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        val audioMiniPlayerEnabledVal by viewModel.audioMiniPlayerEnabled.collectAsState()
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.Radio,
+                                                            title = tr("Аудио мини-плеер вверху экрана"),
+                                                            subtitle = tr("Компактный плеер для радио и аудио-каналов выше папок без открытия канала"),
+                                                            checked = audioMiniPlayerEnabledVal,
+                                                            onCheckedChange = { viewModel.updateSetting("audio_mini_player_enabled", it) },
                                                             shapeName = badgeShape,
                                                             badgeColorName = badgeColor,
                                                             rotationEnabled = iconRotationEnabled
@@ -2200,7 +2238,7 @@ fun SettingsScreen(
 
                                                         ActionItem(
                                                             icon = Icons.Rounded.Info,
-                                                            title = tr("Версия {0}", "6.4"),
+                                                            title = tr("Версия {0}", "6.5"),
                                                             subtitle = "OpenIPTV • Material You 3 Expressive",
                                                             onClick = {},
                                                             shapeName = badgeShape,

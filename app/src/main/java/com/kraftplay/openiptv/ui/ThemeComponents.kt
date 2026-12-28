@@ -11,7 +11,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,12 +27,68 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * AGSL shader for real iOS-style Liquid Glass edge refraction distortion (API 33+).
+ * Warps pixels near the rounded-rect perimeter inward/outward using an SDF normal.
+ */
+private const val LIQUID_GLASS_EDGE_WARP_AGSL = """
+    uniform shader content;
+    uniform float2 size;
+    uniform float radius;
+    uniform float edgeWidth;
+    uniform float strength;
+
+    float sdRoundRect(float2 p, float2 b, float r) {
+        float2 q = abs(p) - b + float2(r);
+        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    }
+
+    half4 main(float2 fragCoord) {
+        float2 halfSize = max(size * 0.5, float2(1.0));
+        float r = clamp(radius, 0.0, min(halfSize.x, halfSize.y));
+        float2 p = fragCoord - halfSize;
+        float d = sdRoundRect(p, halfSize, r);
+
+        // Inside the element and within edgeWidth of the curved rim
+        float edgeMask = 1.0 - smoothstep(0.0, edgeWidth, -d);
+        if (edgeMask <= 0.001) {
+            return content.eval(fragCoord);
+        }
+
+        // Compute outward SDF normal using finite differences
+        float eps = 1.5;
+        float dx = sdRoundRect(p + float2(eps, 0.0), halfSize, r) - sdRoundRect(p - float2(eps, 0.0), halfSize, r);
+        float dy = sdRoundRect(p + float2(0.0, eps), halfSize, r) - sdRoundRect(p - float2(0.0, eps), halfSize, r);
+        float2 n = normalize(float2(dx, dy) + float2(0.0001));
+
+        // Curved lens displacement (strongest right along the bent lip)
+        float curve = edgeMask * edgeMask;
+        float2 sampleCoord = clamp(fragCoord - n * (curve * strength), float2(0.0), size - float2(1.0));
+        return content.eval(sampleCoord);
+    }
+"""
 
 val LocalIsAuto = staticCompositionLocalOf { false }
 val LocalUiStyle = staticCompositionLocalOf { "Material3" }
 val LocalLiquidGlassType = staticCompositionLocalOf { "Soft" }
+val LocalLiquidGlassEdgeMode = staticCompositionLocalOf { "Shine" }
+
+/**
+ * Snapshot-backed global edge mode read inside drawWithContent so all
+ * Modifier.liquidGlass call sites update instantaneously without
+ * Modifier.composed overhead during fast Android TV scrolling.
+ */
+object LiquidGlassEdgeState {
+    var mode by mutableStateOf("Shine")
+}
 
 /**
  * Layered glass rendering modeled after `millkivey/liquid-glass` edge profiles:
@@ -123,22 +182,108 @@ fun Modifier.liquidGlass(
 
     return this
         .clip(shape)
+        .graphicsLayer {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && LiquidGlassEdgeState.mode == "Curved") {
+                val w = size.width
+                val h = size.height
+                if (w > 2f && h > 2f) {
+                    val shader = RuntimeShader(LIQUID_GLASS_EDGE_WARP_AGSL).apply {
+                        setFloatUniform("size", w, h)
+                        setFloatUniform("radius", cornerRadiusDp.toPx())
+                        setFloatUniform("edgeWidth", 10.dp.toPx().coerceAtMost(minOf(w, h) * 0.28f))
+                        setFloatUniform("strength", 3.5.dp.toPx())
+                    }
+                    renderEffect = AndroidRenderEffect
+                        .createRuntimeShaderEffect(shader, "content")
+                        .asComposeRenderEffect()
+                }
+            } else {
+                renderEffect = null
+            }
+        }
         .background(bgBrush)
         .border(width = outerStrokeWidth, brush = outerBorderBrush, shape = shape)
         .drawWithContent {
             drawContent()
             val radiusPx = cornerRadiusDp.toPx()
-            // Subtle dark hairline shade inside outer edge (--glass-shade)
-            drawRoundRect(
-                color = Color.Black.copy(alpha = 0.14f),
-                topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-                size = Size(
-                    (size.width - 2.dp.toPx()).coerceAtLeast(0f),
-                    (size.height - 2.dp.toPx()).coerceAtLeast(0f)
-                ),
-                cornerRadius = CornerRadius((radiusPx - 1.dp.toPx()).coerceAtLeast(0f)),
-                style = Stroke(width = 0.8.dp.toPx())
-            )
+            val edgeMode = LiquidGlassEdgeState.mode
+            if (edgeMode == "Curved") {
+                // Curved bevel edges without bright highlight/glow
+                val edgeDepth = 9.dp.toPx().coerceAtMost(minOf(size.width, size.height) * 0.25f)
+
+                // Soft inner concave shading along all four edges (no white glow)
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.20f),
+                            Color.Black.copy(alpha = 0.04f),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = edgeDepth
+                    ),
+                    cornerRadius = CornerRadius(radiusPx)
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.04f),
+                            Color.Black.copy(alpha = 0.22f)
+                        ),
+                        startY = (size.height - edgeDepth).coerceAtLeast(0f),
+                        endY = size.height
+                    ),
+                    cornerRadius = CornerRadius(radiusPx)
+                )
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.14f),
+                            Color.Transparent
+                        ),
+                        startX = 0f,
+                        endX = edgeDepth * 0.85f
+                    ),
+                    cornerRadius = CornerRadius(radiusPx)
+                )
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.14f)
+                        ),
+                        startX = (size.width - edgeDepth * 0.85f).coerceAtLeast(0f),
+                        endX = size.width
+                    ),
+                    cornerRadius = CornerRadius(radiusPx)
+                )
+
+                // Subtle curved edge contour (no bright specular rim)
+                val creaseInset = 1.dp.toPx()
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.18f),
+                    topLeft = Offset(creaseInset, creaseInset),
+                    size = Size(
+                        (size.width - creaseInset * 2f).coerceAtLeast(0f),
+                        (size.height - creaseInset * 2f).coerceAtLeast(0f)
+                    ),
+                    cornerRadius = CornerRadius((radiusPx - creaseInset).coerceAtLeast(0f)),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            } else {
+                // Default "Shine": crisp edge sheen (--glass-shade)
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.14f),
+                    topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                    size = Size(
+                        (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+                        (size.height - 2.dp.toPx()).coerceAtLeast(0f)
+                    ),
+                    cornerRadius = CornerRadius((radiusPx - 1.dp.toPx()).coerceAtLeast(0f)),
+                    style = Stroke(width = 0.8.dp.toPx())
+                )
+            }
             // Lip profile: second upturned inner saucer rim
             if (glassType == "Lip") {
                 val inset = 3.5.dp.toPx()
@@ -371,7 +516,7 @@ fun InternetBackgroundLayer(
             val request = androidx.compose.runtime.remember(url) {
                 coil.request.ImageRequest.Builder(context)
                     .data(url)
-                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android TV) OpenIPTV/6.4")
+                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android TV) OpenIPTV/6.5")
                     .allowHardware(false)
                     .size(1280, 720)
                     .crossfade(true)

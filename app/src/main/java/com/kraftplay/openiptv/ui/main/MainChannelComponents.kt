@@ -104,12 +104,14 @@ internal fun ChannelGridContent(
     onUpdateLastChannel: (String) -> Unit
 ) {
     val isAuto = LocalIsAuto.current
+    val isTv = isTvDevice()
     if (isLoading) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ExpressiveLoadingIndicator(size = 72.dp) }
     } else {
         val isScrolling = gridState.isScrollInProgress
+        val effectiveMotionBlur = motionBlur && !isTv
         val blurRadius by animateFloatAsState(
-            targetValue = if (motionBlur && isScrolling) 48f else 0f,
+            targetValue = if (effectiveMotionBlur && isScrolling) 48f else 0f,
             animationSpec = tween(durationMillis = 80),
             label = "motionBlurRadius"
         )
@@ -120,7 +122,7 @@ internal fun ChannelGridContent(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (motionBlur && blurRadius > 0.5f) {
+                    if (effectiveMotionBlur && blurRadius > 0.5f) {
                         Modifier
                             .graphicsLayer {
                                 alpha = 0.55f
@@ -216,6 +218,9 @@ fun ChannelPreviewSidePanel(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
+    val panelShape = RoundedCornerShape(if (isGlass) 24.dp else 20.dp)
     var debouncedChannel by remember { mutableStateOf<IptvChannel?>(null) }
 
     LaunchedEffect(channel.url) {
@@ -226,10 +231,19 @@ fun ChannelPreviewSidePanel(
     Surface(
         modifier = modifier
             .fillMaxHeight()
-            .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp
+            .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(
+                        shape = panelShape,
+                        glassType = glassType,
+                        cornerRadiusDp = 24.dp
+                    )
+                } else Modifier
+            ),
+        shape = panelShape,
+        color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = if (isGlass) 0.dp else 6.dp
     ) {
         Column(
             modifier = Modifier
@@ -287,7 +301,7 @@ fun ChannelPreviewSidePanel(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(175.dp)
+                    .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center

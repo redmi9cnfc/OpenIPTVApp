@@ -151,6 +151,12 @@ fun MainScreen(
     val iconRotationEnabled by viewModel.iconRotationEnabled.collectAsState()
     val enableChannelPreview by viewModel.enableChannelPreview.collectAsState()
     val enablePreviewAudio by viewModel.enablePreviewAudio.collectAsState()
+    val audioMiniPlayerEnabled by viewModel.audioMiniPlayerEnabled.collectAsState()
+    val allChannelsList by viewModel.allChannels.collectAsState()
+    val audioOnlyChannels = remember(allChannelsList) {
+        allChannelsList.filter { com.kraftplay.openiptv.domain.usecase.FilterChannelsUseCase.isAudioOrRadioChannel(it) }
+    }
+    val audioMiniPlayerState = com.kraftplay.openiptv.ui.main.rememberAudioMiniPlayerState()
     val bufferingLevel by viewModel.bufferingLevel.collectAsState()
     var focusedPreviewChannel by remember { mutableStateOf<IptvChannel?>(null) }
 
@@ -351,7 +357,22 @@ fun MainScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.weight(1f))
+                    if (audioMiniPlayerEnabled && audioOnlyChannels.isNotEmpty() && audioMiniPlayerState.isDockedInTopBar) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 4.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            com.kraftplay.openiptv.ui.main.AudioMiniPlayerTopBarChip(
+                                state = audioMiniPlayerState,
+                                audioChannels = audioOnlyChannels,
+                                bufferingLevel = bufferingLevel
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
 
                     Text(
                         text = currentTime,
@@ -724,6 +745,24 @@ fun MainScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
                         )
+                    }
+
+                    if (audioMiniPlayerEnabled && audioOnlyChannels.isNotEmpty()) {
+                        com.kraftplay.openiptv.ui.main.AudioMiniPlayerEffects(
+                            state = audioMiniPlayerState,
+                            audioChannels = audioOnlyChannels,
+                            currentPrograms = currentPrograms,
+                            bufferingLevel = bufferingLevel
+                        )
+                        if (!audioMiniPlayerState.isDockedInTopBar || topBarPosition == "Left") {
+                            com.kraftplay.openiptv.ui.main.AudioMiniPlayerBar(
+                                state = audioMiniPlayerState,
+                                audioChannels = audioOnlyChannels,
+                                currentPrograms = currentPrograms,
+                                bufferingLevel = bufferingLevel,
+                                onToggleFavorite = { viewModel.toggleFavorite(it) }
+                            )
+                        }
                     }
 
                     when (categoryDisplayMode) {
@@ -1181,8 +1220,9 @@ gridState = channelGridState,
                                 if (showFolderHeaderAndBack) {
                                     Text(stringResource(R.string.categories), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(16.dp))
                                 }
+                                val effectiveFolderMotionBlur = motionBlur && !isTvDevice()
                                 val folderBlurRadius by animateFloatAsState(
-                                    targetValue = if (motionBlur && folderGridState.isScrollInProgress) 48f else 0f,
+                                    targetValue = if (effectiveFolderMotionBlur && folderGridState.isScrollInProgress) 48f else 0f,
                                     animationSpec = tween(durationMillis = 80),
                                     label = "folderMotionBlur"
                                 )
@@ -1192,7 +1232,7 @@ gridState = channelGridState,
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .then(
-                                            if (motionBlur && folderBlurRadius > 0.5f) {
+                                            if (effectiveFolderMotionBlur && folderBlurRadius > 0.5f) {
                                                 Modifier
                                                     .graphicsLayer {
                                                         alpha = 0.55f

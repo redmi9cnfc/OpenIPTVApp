@@ -168,6 +168,7 @@ fun OpenIptvRootContent(
     val backBehavior by viewModel.backBehavior.collectAsState()
     val uiStyle by viewModel.uiStyle.collectAsState()
     val liquidGlassType by viewModel.liquidGlassType.collectAsState()
+    val liquidGlassEdgeMode by viewModel.liquidGlassEdgeMode.collectAsState()
     val customTheme by viewModel.parsedCustomTheme.collectAsState()
     val panelColorName by viewModel.panelColor.collectAsState()
     val forceLandscape by viewModel.forceLandscape.collectAsState()
@@ -282,10 +283,15 @@ fun OpenIptvRootContent(
             }
         }
 
+        SideEffect {
+            com.kraftplay.openiptv.ui.LiquidGlassEdgeState.mode = liquidGlassEdgeMode
+        }
+
         CompositionLocalProvider(
             com.kraftplay.openiptv.ui.LocalIsAuto provides isAuto,
             com.kraftplay.openiptv.ui.LocalUiStyle provides uiStyle,
-            com.kraftplay.openiptv.ui.LocalLiquidGlassType provides liquidGlassType
+            com.kraftplay.openiptv.ui.LocalLiquidGlassType provides liquidGlassType,
+            com.kraftplay.openiptv.ui.LocalLiquidGlassEdgeMode provides liquidGlassEdgeMode
         ) {
             MaterialTheme(colorScheme = colorScheme) {
                 val navController = rememberNavController()

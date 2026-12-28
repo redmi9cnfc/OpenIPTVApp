@@ -304,6 +304,8 @@ fun channelGridCells(mode: String): GridCells = when (mode) {
     "SideBySide", "SideBySideLarge", "SideBySideHuge" -> GridCells.Fixed(2)
     "SideBySideSmall" -> GridCells.Fixed(3)
     "NarrowCards" -> GridCells.Fixed(4)
+    "Small5" -> GridCells.Fixed(5)
+    "Tiny6" -> GridCells.Fixed(6)
     "SmallCards" -> GridCells.Adaptive(minSize = 112.dp)
     "LargeCards" -> GridCells.Adaptive(minSize = 220.dp)
     "Compact" -> GridCells.Adaptive(minSize = 140.dp)
@@ -339,13 +341,15 @@ fun ChannelCard(
         "Large", "LargeCards" -> 220.dp
         "SmallCards" -> 138.dp
         "NarrowCards" -> 118.dp
+        "Small5" -> 156.dp
+        "Tiny6" -> 140.dp
         "SideBySideSmall" -> 132.dp
         "SideBySideLarge" -> 220.dp
         "SideBySideHuge" -> 270.dp
         else -> 185.dp
     }
-    val cardShape = RoundedCornerShape(cornerRadius.dp)
-    val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val cardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius.dp) }
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     var isFocused by remember { mutableStateOf(false) }
     var isLongPressHandled by remember { mutableStateOf(false) }
     var isOkKeyDown by remember { mutableStateOf(false) }
@@ -429,16 +433,18 @@ fun ChannelCard(
             )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val chCatchup = channel.catchup?.trim()?.lowercase(Locale.ROOT)
-            val isExplicitlyDisabled = chCatchup == "none" || chCatchup == "0" || chCatchup == "false"
-            val hasCatchup = !isExplicitlyDisabled && (
-                !channel.catchupSource.isNullOrBlank() ||
-                    !channel.catchup.isNullOrBlank() ||
-                    (channel.catchupDays != null && channel.catchupDays > 0) ||
-                    channel.url.contains("timeshift", ignoreCase = true) ||
-                    channel.url.contains("catchup", ignoreCase = true) ||
-                    channel.url.contains("archive", ignoreCase = true)
-                )
+            val hasCatchup = remember(channel.url, channel.catchup, channel.catchupSource, channel.catchupDays) {
+                val chCatchup = channel.catchup?.trim()?.lowercase(Locale.ROOT)
+                val isExplicitlyDisabled = chCatchup == "none" || chCatchup == "0" || chCatchup == "false"
+                !isExplicitlyDisabled && (
+                    !channel.catchupSource.isNullOrBlank() ||
+                        !channel.catchup.isNullOrBlank() ||
+                        (channel.catchupDays != null && channel.catchupDays > 0) ||
+                        channel.url.contains("timeshift", ignoreCase = true) ||
+                        channel.url.contains("catchup", ignoreCase = true) ||
+                        channel.url.contains("archive", ignoreCase = true)
+                    )
+            }
 
             if (isListLayout) {
                 Row(
@@ -480,10 +486,24 @@ fun ChannelCard(
                     if (channel.isPinned) Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                 }
             } else {
-                Column(modifier = Modifier.padding(if (listSize == "NarrowCards") 4.dp else 8.dp).fillMaxSize()) {
+                val isUltraCompact = listSize in listOf("NarrowCards", "Small5", "Tiny6")
+                val cardPadding = when (listSize) {
+                    "Small5" -> 6.dp
+                    "Tiny6" -> 5.dp
+                    "NarrowCards" -> 4.dp
+                    else -> 8.dp
+                }
+                Column(modifier = Modifier.padding(cardPadding).fillMaxSize()) {
                     Box(
                         modifier = Modifier
-                            .heightIn(max = if (listSize == "Compact") 48.dp else 75.dp)
+                            .heightIn(
+                                max = when (listSize) {
+                                    "Tiny6" -> 66.dp
+                                    "Small5" -> 74.dp
+                                    "Compact" -> 48.dp
+                                    else -> 75.dp
+                                }
+                            )
                             .weight(1f)
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center
@@ -520,12 +540,14 @@ fun ChannelCard(
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        Text(
-                            text = "${timeFormat.format(currentProgram.start)} - ${timeFormat.format(currentProgram.stop)}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = (fontSize - 4).sp),
-                            color = Color.Gray
-                        )
-                        if (listSize != "Compact" && listSize != "NarrowCards" && !currentProgram.description.isNullOrBlank()) {
+                        if (listSize != "Tiny6") {
+                            Text(
+                                text = "${timeFormat.format(currentProgram.start)} - ${timeFormat.format(currentProgram.stop)}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = (fontSize - 4).sp),
+                                color = Color.Gray
+                            )
+                        }
+                        if (listSize != "Compact" && !isUltraCompact && !currentProgram.description.isNullOrBlank()) {
                             Text(
                                 text = currentProgram.description,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = (fontSize - 4).coerceAtLeast(9f).sp),
@@ -543,7 +565,7 @@ fun ChannelCard(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
 
-                        if (nextProgram != null) {
+                        if (nextProgram != null && listSize != "Tiny6" && listSize != "Small5") {
                             Text(
                                 text = "${tr("Далее:")} ${nextProgram.title}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = (fontSize - 4).sp),
@@ -570,7 +592,7 @@ fun ChannelCard(
                     modifier = Modifier.align(Alignment.TopStart).padding(4.dp)
                 ) {
                     Text(
-                        text = String.format(Locale.US, "⏱ %02d:%02d h", hours, minutes),
+                        text = String.format(Locale.US, "⏱ %02d:%02d", hours, minutes),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,

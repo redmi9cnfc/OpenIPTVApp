@@ -2,8 +2,7 @@ package com.kraftplay.openiptv.ui
 
 import android.content.res.Configuration
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -43,8 +42,7 @@ fun Modifier.tvFocusable(active: Boolean = true): Modifier = composed {
 
 @OptIn(ExperimentalFoundationApi::class)
 object SmoothTvBringIntoViewSpec : BringIntoViewSpec {
-    override val scrollAnimationSpec: AnimationSpec<Float> =
-        tween(durationMillis = 85, easing = FastOutSlowInEasing)
+    override val scrollAnimationSpec: AnimationSpec<Float> = snap()
 
     override fun calculateScrollDistance(
         offset: Float,

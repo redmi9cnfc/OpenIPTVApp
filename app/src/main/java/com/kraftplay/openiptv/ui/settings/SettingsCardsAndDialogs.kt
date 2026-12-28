@@ -72,6 +72,7 @@ fun PlaylistCard(
     enabled: Boolean = true,
     hasPassword: Boolean = false,
     onSelect: () -> Unit,
+    onRefresh: (() -> Unit)? = null,
     onSettings: () -> Unit,
     onDelete: () -> Unit,
     badgeShape: String = "Cookie",
@@ -80,7 +81,10 @@ fun PlaylistCard(
 ) {
     GroupItem(onClick = onSelect) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(76.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconBadge(
@@ -92,25 +96,39 @@ fun PlaylistCard(
                 rotationEnabled = iconRotationEnabled
             )
             Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = name,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (enabled) MaterialTheme.colorScheme.onSurface else Color.Gray,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (!enabled) {
-                        Text(" (${tr("Отключен")})", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                        Text(" (${tr("Отключен")})", color = Color.Gray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                     } else if (channelCount > 0) {
-                        Text(" ($channelCount ${tr("каналов")})", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                        Text(" ($channelCount ${tr("каналов")})", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                     }
                     if (hasPassword) {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(start = 4.dp))
                     }
                 }
                 if (url.isNotEmpty()) {
-                    Text(url, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+                    Text(
+                        text = url,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (onRefresh != null) {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = tr("Обновить"), tint = MaterialTheme.colorScheme.primary)
                 }
             }
             IconButton(onClick = onSettings) {
@@ -129,6 +147,7 @@ fun EpgCard(
     url: String,
     enabled: Boolean = true,
     hasPassword: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     onSettings: () -> Unit,
     onDelete: () -> Unit,
     badgeShape: String = "Cookie",
@@ -137,7 +156,10 @@ fun EpgCard(
 ) {
     GroupItem {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(76.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconBadge(
@@ -149,22 +171,36 @@ fun EpgCard(
                 rotationEnabled = iconRotationEnabled
             )
             Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = name,
                         fontWeight = FontWeight.Bold,
                         color = if (enabled) MaterialTheme.colorScheme.onSurface else Color.Gray,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (!enabled) {
-                        Text(" (${tr("Отключен")})", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp))
+                        Text(" (${tr("Отключен")})", color = Color.Gray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                     }
                     if (hasPassword) {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(start = 4.dp))
                     }
                 }
-                Text(url, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+                Text(
+                    text = url,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (onRefresh != null) {
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = tr("Обновить"), tint = MaterialTheme.colorScheme.primary)
+                }
             }
             IconButton(onClick = onSettings) {
                 Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

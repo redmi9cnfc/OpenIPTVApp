@@ -23,6 +23,8 @@ class EpgRepository(
     private val database: EpgDatabase? = null
 ) {
 
+    private val compressedStore = CompressedEpgStore(context)
+
     private val cacheDir: File by lazy {
         File(context.cacheDir, "epg_cache").apply {
             if (!exists()) mkdirs()
@@ -64,6 +66,8 @@ class EpgRepository(
     ): List<EpgProgram> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         try {
+            val compressed = compressedStore.getProgramsInWindow(now, windowPastMs, windowFutureMs)
+            if (compressed.isNotEmpty()) return@withContext compressed
             epgDao.getProgramsInWindow(now, windowPastMs, windowFutureMs)
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to load cached EPG programs", e)
@@ -81,6 +85,7 @@ class EpgRepository(
     }
 
     suspend fun deleteBySourceUrl(sourceUrl: String) = withContext(Dispatchers.IO) {
+        compressedStore.deleteSource(sourceUrl)
         runCatching { epgDao.deleteBySourceUrlLower(sourceUrl.lowercase(Locale.ROOT)) }
         runCatching { epgDao.deleteBySourceUrl(sourceUrl) }
         deleteCacheFile(sourceUrl)
@@ -101,9 +106,11 @@ class EpgRepository(
             .distinct()
         runCatching {
             if (normalized.isEmpty()) {
+                compressedStore.clearAll()
                 epgDao.deleteAll()
                 cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
             } else {
+                compressedStore.deleteOrphanedSources(normalized)
                 epgDao.deleteOrphanedSources(normalized)
                 val activeNames = activeSourceUrls.map { cacheFileForUrl(it).name }.toSet()
                 cacheDir.listFiles()?.forEach { file ->
@@ -118,7 +125,11 @@ class EpgRepository(
     suspend fun searchPrograms(query: String): List<EpgProgram> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
         try {
-            epgDao.searchPrograms(query.trim().lowercase(Locale.ROOT), System.currentTimeMillis())
+            val q = query.trim().lowercase(Locale.ROOT)
+            val now = System.currentTimeMillis()
+            val compressed = compressedStore.searchPrograms(q, now)
+            if (compressed.isNotEmpty()) return@withContext compressed
+            epgDao.searchPrograms(q, now)
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to search EPG programs", e)
             emptyList()
@@ -127,6 +138,10 @@ class EpgRepository(
 
     suspend fun getDatabaseSizeMb(): Double = withContext(Dispatchers.IO) {
         try {
+            val storeBytes = compressedStore.getTotalSizeBytes()
+            if (storeBytes > 0L) {
+                return@withContext storeBytes / (1024.0 * 1024.0)
+            }
             val dbFile = context.getDatabasePath("epg_database")
             val walFile = context.getDatabasePath("epg_database-wal")
             var totalBytes = if (dbFile.exists()) dbFile.length() else 0L
@@ -155,47 +170,50 @@ class EpgRepository(
         rawUrl: String,
         cutoffTime: Long,
         futureLimit: Long,
+        allowedChannelKeys: Set<String>?,
         onChannelNamesParsed: (suspend (Map<String, List<String>>) -> Unit)?,
         onChannelIconsParsed: (suspend (Map<String, String>) -> Unit)?,
         onBatchStored: ((Int) -> Unit)?
     ): Boolean {
         if (!cacheFile.exists() || cacheFile.length() == 0L) return false
         var parsedCount = 0
-        var sourceCleared = false
-        BufferedInputStream(FileInputStream(cacheFile), 64 * 1024).use { bis ->
-            bis.mark(64 * 1024)
-            val b1 = bis.read()
-            val b2 = bis.read()
-            bis.reset()
+        val writer = compressedStore.openWriter(finalUrl)
+        try {
+            BufferedInputStream(FileInputStream(cacheFile), 64 * 1024).use { bis ->
+                bis.mark(64 * 1024)
+                val b1 = bis.read()
+                val b2 = bis.read()
+                bis.reset()
 
-            val isGzipped = (b1 == 0x1f && b2 == 0x8b) || finalUrl.endsWith(".gz", true)
-            XmlTvParser.parseStreaming(
-                inputStream = bis,
-                isGzipped = isGzipped,
-                cutoffTime = cutoffTime,
-                futureLimit = futureLimit,
-                sourceUrl = source.url,
-                onChannelNamesParsed = onChannelNamesParsed,
-                onChannelIconsParsed = onChannelIconsParsed
-            ) { batch ->
-                try {
-                    if (!sourceCleared) {
-                        sourceCleared = true
-                        runCatching {
-                            epgDao.deleteBySourceUrlLower(source.url.lowercase(Locale.ROOT))
-                            epgDao.deleteBySourceUrlLower(finalUrl.lowercase(Locale.ROOT))
-                            epgDao.deleteBySourceUrlLower(rawUrl.lowercase(Locale.ROOT))
-                        }
+                val isGzipped = (b1 == 0x1f && b2 == 0x8b) || finalUrl.endsWith(".gz", true)
+                XmlTvParser.parseStreaming(
+                    inputStream = bis,
+                    isGzipped = isGzipped,
+                    cutoffTime = cutoffTime,
+                    futureLimit = futureLimit,
+                    sourceUrl = source.url,
+                    allowedChannelKeys = allowedChannelKeys,
+                    onChannelNamesParsed = onChannelNamesParsed,
+                    onChannelIconsParsed = onChannelIconsParsed
+                ) { batch ->
+                    try {
+                        writer.writeBatch(batch)
+                        parsedCount += batch.size
+                        onBatchStored?.invoke(parsedCount)
+                    } catch (e: Exception) {
+                        AppLogger.e("EpgRepository", "Failed to store EPG batch for ${source.name}", e)
                     }
-                    batch.chunked(300).forEach { chunk ->
-                        epgDao.insertAll(chunk)
-                    }
-                    parsedCount += batch.size
-                    onBatchStored?.invoke(parsedCount)
-                } catch (e: Exception) {
-                    AppLogger.e("EpgRepository", "Failed to store EPG batch for ${source.name}", e)
                 }
             }
+            writer.commit()
+            // Remove legacy uncompressed SQLite rows for this source once compressed store is written
+            runCatching {
+                epgDao.deleteBySourceUrlLower(source.url.lowercase(Locale.ROOT))
+                epgDao.deleteBySourceUrlLower(finalUrl.lowercase(Locale.ROOT))
+                epgDao.deleteBySourceUrlLower(rawUrl.lowercase(Locale.ROOT))
+            }
+        } finally {
+            writer.close()
         }
         return true
     }
@@ -204,6 +222,7 @@ class EpgRepository(
         source: EpgSource,
         cutoffTime: Long = 0L,
         futureLimit: Long = Long.MAX_VALUE,
+        allowedChannelKeys: Set<String>? = null,
         onHttpError: (suspend (Int) -> Unit)? = null,
         onChannelNamesParsed: (suspend (Map<String, List<String>>) -> Unit)? = null,
         onChannelIconsParsed: (suspend (Map<String, String>) -> Unit)? = null,
@@ -255,17 +274,23 @@ class EpgRepository(
             }
 
             if (downloadOk) {
-                parseAndStoreFromFile(
+                val stored = parseAndStoreFromFile(
                     cacheFile = cacheFile,
                     source = source,
                     finalUrl = finalUrl,
                     rawUrl = rawUrl,
                     cutoffTime = cutoffTime,
                     futureLimit = futureLimit,
+                    allowedChannelKeys = allowedChannelKeys,
                     onChannelNamesParsed = onChannelNamesParsed,
                     onChannelIconsParsed = onChannelIconsParsed,
                     onBatchStored = onBatchStored
                 )
+                // Remove raw downloaded archive after importing filtered programs into SQLite
+                if (stored) {
+                    runCatching { if (cacheFile.exists()) cacheFile.delete() }
+                }
+                stored
             } else {
                 if (tempFile.exists()) tempFile.delete()
                 if (cacheFile.exists() && cacheFile.length() > 0L) {
@@ -277,6 +302,7 @@ class EpgRepository(
                         rawUrl = rawUrl,
                         cutoffTime = cutoffTime,
                         futureLimit = futureLimit,
+                        allowedChannelKeys = allowedChannelKeys,
                         onChannelNamesParsed = onChannelNamesParsed,
                         onChannelIconsParsed = onChannelIconsParsed,
                         onBatchStored = onBatchStored
@@ -298,6 +324,7 @@ class EpgRepository(
                         rawUrl = rawUrl,
                         cutoffTime = cutoffTime,
                         futureLimit = futureLimit,
+                        allowedChannelKeys = allowedChannelKeys,
                         onChannelNamesParsed = onChannelNamesParsed,
                         onChannelIconsParsed = onChannelIconsParsed,
                         onBatchStored = onBatchStored
@@ -311,11 +338,11 @@ class EpgRepository(
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         try {
+            compressedStore.clearAll()
             epgDao.deleteAll()
             cacheDir.listFiles()?.forEach { runCatching { it.delete() } }
             runCatching {
-                val db = (database ?: EpgDatabase.getDatabase(context)).openHelper.writableDatabase
-                db.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
+                (database ?: EpgDatabase.getDatabase(context)).compactStorage()
             }
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to clear EPG database", e)

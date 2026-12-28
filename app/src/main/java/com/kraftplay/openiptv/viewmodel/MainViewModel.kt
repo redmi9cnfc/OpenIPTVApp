@@ -225,6 +225,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val groupSortOrder = MutableStateFlow(settingsRepo.getString("group_sort_order", "Provider"))
     val uiStyle = MutableStateFlow(settingsRepo.getString("ui_style", "Material3"))
     val liquidGlassType = MutableStateFlow(settingsRepo.getString("liquid_glass_type", "Soft"))
+    val liquidGlassEdgeMode = MutableStateFlow(settingsRepo.getString("liquid_glass_edge_mode", "Shine"))
 
     val showSource = MutableStateFlow(settingsRepo.getBoolean("show_source", false))
     val showResolution = MutableStateFlow(settingsRepo.getBoolean("show_resolution", false))
@@ -271,6 +272,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val customUserAgent = MutableStateFlow(settingsRepo.getString("custom_user_agent", ""))
     val enableChannelPreview = MutableStateFlow(settingsRepo.getBoolean("enable_channel_preview", false))
     val enablePreviewAudio = MutableStateFlow(settingsRepo.getBoolean("enable_preview_audio", false))
+    val audioMiniPlayerEnabled = MutableStateFlow(settingsRepo.getBoolean("audio_mini_player_enabled", false))
 
     val playbackSpeed = MutableStateFlow(1.0f)
     val audioVolumeBoost = MutableStateFlow(1.0f)
@@ -901,6 +903,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 epgRepo.deleteOrphanedSources(allEnabledUrls)
                 epgRepo.pruneAndCompact(cutoffTime, futureLimit)
 
+                // OTT Navigator-style: only parse & store EPG for channels actually present in playlists
+                val allowedChannelKeys = _rawChannels.value.flatMap { ch ->
+                    buildList {
+                        ch.epgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(::add)
+                        ch.tvgName?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(::add)
+                        ch.name.trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }?.let(::add)
+                    }
+                }.toSet().takeIf { it.isNotEmpty() }
+
                 var anyFetched = false
                 for (source in enabledSources) {
                     var lastProgressMs = 0L
@@ -908,6 +919,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         source = source,
                         cutoffTime = cutoffTime,
                         futureLimit = futureLimit,
+                        allowedChannelKeys = allowedChannelKeys,
                         onHttpError = { code ->
                             withContext(Dispatchers.Main) {
                                 _epgStatus.value = "HTTP $code: ${source.name}"
@@ -946,14 +958,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val now = System.currentTimeMillis()
-                epgRepo.pruneAndCompact(now - 24L * 60L * 60L * 1000L, now + 7L * 24L * 60L * 60L * 1000L, compact = anyFetched)
-
                 val updatedSources = _epgSources.value.map { source ->
                     if (enabledSources.any { it.id == source.id }) source.copy(lastUpdatedTime = now) else source
                 }
                 _epgSources.value = updatedSources
                 playlistRepo.saveEpgSources(updatedSources)
 
+                // Immediately load and display fresh EPG on all channels BEFORE slow SQLite VACUUM
                 val validPrograms = epgRepo.getCachedPrograms(
                     windowPastMs = 6L * 3600L * 1000L,
                     windowFutureMs = 24L * 3600L * 1000L
@@ -963,6 +974,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 withContext(Dispatchers.Main) {
                     _epgStatus.value = if (validPrograms.isNotEmpty()) "LOADED:${validPrograms.size}:100%" else "EPG_UPDATED"
+                }
+
+                // Prune/compact legacy SQLite rows after UI is already updated
+                runCatching {
+                    epgRepo.pruneAndCompact(now - 24L * 60L * 60L * 1000L, now + 7L * 24L * 60L * 60L * 1000L, compact = anyFetched)
+                    updateEpgDbSize()
                 }
             } catch (e: Exception) {
                 AppLogger.e("MainViewModel", "Error refreshing EPG", e)
@@ -1133,6 +1150,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 when (key) {
                     "enable_channel_preview" -> enableChannelPreview.value = value
                     "enable_preview_audio" -> enablePreviewAudio.value = value
+                    "audio_mini_player_enabled" -> audioMiniPlayerEnabled.value = value
                     "use_default_user_agent" -> useDefaultUserAgent.value = value
                     "show_clock" -> showClock.value = value
                     "clock_transparent_bg" -> clockTransparentBg.value = value
@@ -1209,6 +1227,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "panel_color" -> panelColor.value = value
                     "ui_style" -> uiStyle.value = value
                     "liquid_glass_type" -> liquidGlassType.value = value
+                    "liquid_glass_edge_mode" -> liquidGlassEdgeMode.value = value
                     "last_settings_page" -> lastSettingsPage.value = value
                     "category_display_mode" -> categoryDisplayMode.value = value
                     "catchup_mode" -> catchupMode.value = value

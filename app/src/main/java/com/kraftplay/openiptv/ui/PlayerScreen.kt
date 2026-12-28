@@ -919,6 +919,11 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
+                com.kraftplay.openiptv.ui.main.AudioVisualizerBackground(
+                    primaryColor = MaterialTheme.colorScheme.primary,
+                    secondaryColor = MaterialTheme.colorScheme.tertiary,
+                    tertiaryColor = MaterialTheme.colorScheme.secondary
+                )
                 Surface(
                     shape = radioShape,
                     color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),

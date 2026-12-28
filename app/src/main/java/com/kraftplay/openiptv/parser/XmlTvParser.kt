@@ -22,6 +22,7 @@ object XmlTvParser {
         cutoffTime: Long = 0L,
         futureLimit: Long = Long.MAX_VALUE,
         sourceUrl: String? = null,
+        allowedChannelKeys: Set<String>? = null,
         onChannelNamesParsed: (suspend (Map<String, List<String>>) -> Unit)? = null,
         onChannelIconsParsed: (suspend (Map<String, String>) -> Unit)? = null,
         onBatchReady: suspend (List<EpgProgram>) -> Unit
@@ -42,6 +43,8 @@ object XmlTvParser {
         val batch = mutableListOf<EpgProgram>()
         val channelNames = mutableMapOf<String, List<String>>()
         val channelIcons = mutableMapOf<String, String>()
+        val matchedChannelIds = mutableSetOf<String>()
+        val filterEnabled = !allowedChannelKeys.isNullOrEmpty()
         val maxBatchSize = 5000
 
         try {
@@ -79,15 +82,29 @@ object XmlTvParser {
                             }
                             if (channelId.isNotBlank()) {
                                 val idKey = channelId.lowercase(Locale.ROOT)
+                                if (filterEnabled) {
+                                    val matchesById = idKey in allowedChannelKeys!!
+                                    val matchesByName = names.any { n ->
+                                        val nk = n.lowercase(Locale.ROOT).trim()
+                                        nk.isNotEmpty() && nk in allowedChannelKeys
+                                    }
+                                    if (matchesById || matchesByName) {
+                                        matchedChannelIds.add(idKey)
+                                    }
+                                }
                                 if (names.isNotEmpty()) {
-                                    channelNames[idKey] = names
+                                    if (!filterEnabled || idKey in matchedChannelIds) {
+                                        channelNames[idKey] = names
+                                    }
                                 }
                                 if (!channelIconUrl.isNullOrBlank()) {
-                                    channelIcons[idKey] = channelIconUrl
-                                    names.forEach { n ->
-                                        val nameKey = n.lowercase(Locale.ROOT).trim()
-                                        if (nameKey.isNotEmpty() && !channelIcons.containsKey(nameKey)) {
-                                            channelIcons[nameKey] = channelIconUrl
+                                    if (!filterEnabled || idKey in matchedChannelIds) {
+                                        channelIcons[idKey] = channelIconUrl
+                                        names.forEach { n ->
+                                            val nameKey = n.lowercase(Locale.ROOT).trim()
+                                            if (nameKey.isNotEmpty() && !channelIcons.containsKey(nameKey)) {
+                                                channelIcons[nameKey] = channelIconUrl
+                                            }
                                         }
                                     }
                                 }
@@ -95,6 +112,12 @@ object XmlTvParser {
                         }
                         "programme" -> {
                             val channelId = parser.getAttributeValue(null, "channel")?.trim().orEmpty()
+                            val channelIdLower = channelId.lowercase(Locale.ROOT)
+                            if (filterEnabled && channelIdLower !in allowedChannelKeys!! && channelIdLower !in matchedChannelIds) {
+                                skip(parser)
+                                eventType = parser.next()
+                                continue
+                            }
                             val startStr = parser.getAttributeValue(null, "start")
                             val stopStr = parser.getAttributeValue(null, "stop")
 
