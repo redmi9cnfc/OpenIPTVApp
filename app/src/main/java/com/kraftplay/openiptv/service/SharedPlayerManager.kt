@@ -204,4 +204,68 @@ object SharedPlayerManager {
         runCatching { player?.release() }
         player = null
     }
+
+    /**
+     * Lightweight standalone ExoPlayer for the MainScreen preview side panel.
+     * Does not take audio focus so muted previews never interrupt AudioMiniPlayer playback.
+     */
+    fun createPreviewPlayer(
+        context: Context,
+        bufferingLevel: String = currentBufferingLevel,
+        customUserAgentOverride: String? = null
+    ): ExoPlayer {
+        val appContext = context.applicationContext
+        val container = OpenIptvApplication.container(appContext)
+        val settingsRepo = container.settingsRepository
+        val decoderSetting = settingsRepo.getString("hardware_decoder", "Auto")
+
+        val useDefaultUa = settingsRepo.getBoolean("use_default_user_agent", true)
+        val globalCustomUa = settingsRepo.getString("custom_user_agent", "").takeIf { it.isNotBlank() }
+        val userAgentSetting = customUserAgentOverride?.takeIf { it.isNotBlank() }
+            ?: if (useDefaultUa || globalCustomUa.isNullOrBlank()) "VLC/3.0.18 LibVLC/3.0.18" else globalCustomUa
+
+        val renderersFactory = DefaultRenderersFactory(appContext).apply {
+            when (decoderSetting) {
+                "Hardware" -> {
+                    setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+                    setEnableDecoderFallback(false)
+                }
+                "Software" -> {
+                    setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                    setEnableDecoderFallback(true)
+                }
+                else -> {
+                    setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                    setEnableDecoderFallback(true)
+                }
+            }
+        }
+
+        val (minBuffer, maxBuffer) = when (bufferingLevel) {
+            "Low" -> 8_000 to 20_000
+            "High" -> 25_000 to 60_000
+            else -> 12_000 to 30_000
+        }
+
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(minBuffer, maxBuffer, 1000, 2000)
+            .build()
+
+        val httpDataSourceFactory = OkHttpDataSource.Factory(container.streamOkHttpClient)
+            .setUserAgent(userAgentSetting)
+
+        val mediaSourceFactory = DefaultMediaSourceFactory(appContext)
+            .setDataSourceFactory(httpDataSourceFactory)
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
+        return ExoPlayer.Builder(appContext, renderersFactory)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
+            .build()
+    }
 }

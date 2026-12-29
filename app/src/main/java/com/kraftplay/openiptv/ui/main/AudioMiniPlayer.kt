@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.List
@@ -104,6 +106,8 @@ class AudioMiniPlayerState {
     var artSeed by mutableIntStateOf(1024)
     var sleepMinutes by mutableIntStateOf(0)
     var sleepRemainingSec by mutableIntStateOf(0)
+    var pausedByPreviewAudio by mutableStateOf(false)
+    var wasPlayingBeforeChannel by mutableStateOf(false)
 
     fun currentChannel(channels: List<IptvChannel>): IptvChannel? {
         if (channels.isEmpty()) return null
@@ -132,6 +136,7 @@ class AudioMiniPlayerState {
         )
         isPlaying = true
         isStopped = false
+        pausedByPreviewAudio = false
     }
 
     fun stopPlayback(context: android.content.Context, bufferingLevel: String) {
@@ -139,6 +144,51 @@ class AudioMiniPlayerState {
         runCatching { player.stop() }
         isPlaying = false
         isStopped = true
+        pausedByPreviewAudio = false
+        wasPlayingBeforeChannel = false
+    }
+
+    fun pauseForPreviewAudio(context: android.content.Context, bufferingLevel: String) {
+        if (isPlaying && !isStopped) {
+            val player = SharedPlayerManager.getOrCreatePlayer(context, bufferingLevel)
+            runCatching { player.pause() }
+            isPlaying = false
+            pausedByPreviewAudio = true
+        }
+    }
+
+    fun resumeAfterPreviewAudio(context: android.content.Context, bufferingLevel: String) {
+        if (pausedByPreviewAudio && !isStopped && !wasPlayingBeforeChannel) {
+            val player = SharedPlayerManager.getOrCreatePlayer(context, bufferingLevel)
+            player.volume = if (isMuted) 0f else 1f
+            runCatching { player.play() }
+            isPlaying = true
+            pausedByPreviewAudio = false
+        }
+    }
+
+    fun pauseForChannel(context: android.content.Context, bufferingLevel: String) {
+        val shouldResume = (isPlaying || pausedByPreviewAudio) && !isStopped
+        wasPlayingBeforeChannel = shouldResume
+        pausedByPreviewAudio = false
+        if (isPlaying) {
+            val player = SharedPlayerManager.getOrCreatePlayer(context, bufferingLevel)
+            runCatching { player.pause() }
+            isPlaying = false
+        }
+    }
+
+    fun resumeAfterChannelIfNeeded(
+        context: android.content.Context,
+        channels: List<IptvChannel>,
+        bufferingLevel: String
+    ) {
+        if (wasPlayingBeforeChannel) {
+            wasPlayingBeforeChannel = false
+            if (channels.isNotEmpty()) {
+                playChannelAt(context, channels, currentIndex, bufferingLevel)
+            }
+        }
     }
 
     fun togglePlayPause(
@@ -146,6 +196,7 @@ class AudioMiniPlayerState {
         channels: List<IptvChannel>,
         bufferingLevel: String
     ) {
+        pausedByPreviewAudio = false
         val player = SharedPlayerManager.getOrCreatePlayer(context, bufferingLevel)
         if (isStopped) {
             playChannelAt(context, channels, currentIndex, bufferingLevel)
@@ -208,8 +259,12 @@ class AudioMiniPlayerState {
     }
 }
 
+private val sharedAudioMiniPlayerState = AudioMiniPlayerState()
+
 @Composable
-fun rememberAudioMiniPlayerState(): AudioMiniPlayerState = remember { AudioMiniPlayerState() }
+fun rememberAudioMiniPlayerState(): AudioMiniPlayerState = sharedAudioMiniPlayerState
+
+fun getSharedAudioMiniPlayerState(): AudioMiniPlayerState = sharedAudioMiniPlayerState
 
 @Composable
 fun AudioMiniPlayerEffects(
@@ -329,6 +384,7 @@ fun AudioMiniPlayerTopBarChip(
     state: AudioMiniPlayerState,
     audioChannels: List<IptvChannel>,
     bufferingLevel: String = "Standard",
+    onOpenChannel: (IptvChannel) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currentChannel = state.currentChannel(audioChannels) ?: return
@@ -446,6 +502,14 @@ fun AudioMiniPlayerTopBarChip(
                 onClick = { state.showAllDialog = true }
             )
             MiniPlayerIconButton(
+                icon = Icons.Rounded.Fullscreen,
+                contentDescription = tr("Полный экран"),
+                tint = MaterialTheme.colorScheme.primary,
+                sizeDp = 26,
+                iconSizeDp = 16,
+                onClick = { onOpenChannel(currentChannel) }
+            )
+            MiniPlayerIconButton(
                 icon = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = tr("Вынести вниз"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -468,6 +532,7 @@ fun AudioMiniPlayerBar(
     currentPrograms: Map<String, EpgProgram?>,
     bufferingLevel: String = "Standard",
     onToggleFavorite: (String) -> Unit,
+    onOpenChannel: (IptvChannel) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currentChannel = state.currentChannel(audioChannels) ?: return
@@ -635,6 +700,12 @@ fun AudioMiniPlayerBar(
                         onClick = { state.nextChannel(context, audioChannels, bufferingLevel) }
                     )
                     MiniPlayerIconButton(
+                        icon = Icons.Rounded.Fullscreen,
+                        contentDescription = tr("Полный экран"),
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = { onOpenChannel(currentChannel) }
+                    )
+                    MiniPlayerIconButton(
                         icon = if (currentChannel.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = tr("Избранное"),
                         tint = if (currentChannel.isFavorite) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -740,25 +811,28 @@ private fun MiniPlayerIconButton(
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val isCompact = sizeDp <= 28
     Box(contentAlignment = Alignment.Center) {
-        IconButton(
-            onClick = onClick,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(sizeDp.dp)
                 .clip(CircleShape)
                 .background(
                     when {
+                        isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = if (isCompact) 0.18f else 0.22f)
                         highlighted -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                         else -> Color.Transparent
                     }
                 )
                 .border(
-                    width = if (isFocused) 1.5.dp else 0.dp,
+                    width = if (isFocused) (if (isCompact) 1.dp else 1.5.dp) else 0.dp,
                     color = if (isFocused) MaterialTheme.colorScheme.primary else Color.Transparent,
                     shape = CircleShape
                 )
                 .onFocusChanged { isFocused = it.isFocused }
+                .focusable()
+                .clickable(onClick = onClick)
         ) {
             Icon(
                 imageVector = icon,

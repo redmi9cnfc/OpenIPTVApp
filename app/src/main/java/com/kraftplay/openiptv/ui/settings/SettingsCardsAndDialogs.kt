@@ -83,7 +83,7 @@ fun PlaylistCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(76.dp)
+                .height(88.dp)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -109,12 +109,20 @@ fun PlaylistCard(
                     )
                     if (!enabled) {
                         Text(" (${tr("Отключен")})", color = Color.Gray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
-                    } else if (channelCount > 0) {
-                        Text(" ($channelCount ${tr("каналов")})", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
                     }
                     if (hasPassword) {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(start = 4.dp))
                     }
+                }
+                if (enabled && channelCount > 0) {
+                    Text(
+                        text = "$channelCount ${tr("каналов")}",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 if (url.isNotEmpty()) {
                     Text(

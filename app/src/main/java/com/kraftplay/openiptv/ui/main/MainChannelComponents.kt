@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -54,6 +55,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.focusable
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -306,19 +308,33 @@ fun ChannelPreviewSidePanel(
                     .background(Color.Black),
                 contentAlignment = Alignment.Center
             ) {
+                val audioMiniPlayerState = remember { com.kraftplay.openiptv.ui.main.getSharedAudioMiniPlayerState() }
+                val previewPlayer = remember(bufferingLevel) {
+                    com.kraftplay.openiptv.service.SharedPlayerManager.createPreviewPlayer(context, bufferingLevel)
+                }
+
+                LaunchedEffect(previewPlayer, isAudioEnabled) {
+                    previewPlayer.volume = if (isAudioEnabled) 1f else 0f
+                    if (isAudioEnabled) {
+                        audioMiniPlayerState.pauseForPreviewAudio(context, bufferingLevel)
+                    } else {
+                        audioMiniPlayerState.resumeAfterPreviewAudio(context, bufferingLevel)
+                    }
+                }
+
+                DisposableEffect(previewPlayer) {
+                    onDispose {
+                        runCatching { previewPlayer.release() }
+                        audioMiniPlayerState.resumeAfterPreviewAudio(context, bufferingLevel)
+                    }
+                }
+
                 val currentDebounced = debouncedChannel
                 if (currentDebounced != null) {
-                    val previewPlayer = remember(currentDebounced.url) {
-                        com.kraftplay.openiptv.service.SharedPlayerManager.getOrCreatePlayer(context, bufferingLevel)
-                    }
                     var isPreviewBuffering by remember(currentDebounced.url) { mutableStateOf(true) }
                     var previewError by remember(currentDebounced.url) { mutableStateOf(false) }
                     var previewTimedOut by remember(currentDebounced.url) { mutableStateOf(false) }
                     var isPreviewAudioOnly by remember(currentDebounced.url) { mutableStateOf(false) }
-
-                    LaunchedEffect(previewPlayer, isAudioEnabled) {
-                        previewPlayer.volume = if (isAudioEnabled) 1f else 0f
-                    }
 
                     LaunchedEffect(currentDebounced.url, isPreviewBuffering, previewError) {
                         if (isPreviewBuffering && !previewError) {
@@ -375,13 +391,15 @@ fun ChannelPreviewSidePanel(
                             }
                         }
                         previewPlayer.addListener(listener)
-                        com.kraftplay.openiptv.service.SharedPlayerManager.playStream(
-                            context,
-                            currentDebounced.url,
-                            currentDebounced,
-                            emptyList(),
-                            bufferingLevel
+                        previewPlayer.volume = if (isAudioEnabled) 1f else 0f
+                        previewPlayer.setMediaItem(
+                            com.kraftplay.openiptv.service.SharedPlayerManager.buildMediaItem(
+                                currentDebounced.url,
+                                currentDebounced
+                            )
                         )
+                        previewPlayer.prepare()
+                        previewPlayer.playWhenReady = true
                         onDispose {
                             previewPlayer.removeListener(listener)
                         }
@@ -467,11 +485,42 @@ fun ChannelPreviewSidePanel(
                 }
             }
 
+            val previewScrollState = rememberScrollState()
+            LaunchedEffect(
+                channel.url,
+                currentProgram?.title,
+                currentProgram?.description,
+                nextProgram?.title,
+                nextProgram?.description
+            ) {
+                previewScrollState.scrollTo(0)
+                while (true) {
+                    delay(2200)
+                    val maxScroll = previewScrollState.maxValue
+                    if (maxScroll > 0 && !previewScrollState.isScrollInProgress) {
+                        val downDurationMs = (maxScroll * 28).coerceIn(2500, 30000)
+                        previewScrollState.animateScrollTo(
+                            value = maxScroll,
+                            animationSpec = tween(durationMillis = downDurationMs, easing = LinearEasing)
+                        )
+                        delay(2000)
+                        if (!previewScrollState.isScrollInProgress) {
+                            previewScrollState.animateScrollTo(
+                                value = 0,
+                                animationSpec = tween(durationMillis = 800)
+                            )
+                        }
+                    } else {
+                        delay(1000)
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(previewScrollState),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (currentProgram != null) {

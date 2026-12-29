@@ -465,6 +465,8 @@ fun StyledCard(
 
 val LocalInternetBgEnabled = androidx.compose.runtime.compositionLocalOf { false }
 val LocalInternetBgIntervalSec = androidx.compose.runtime.compositionLocalOf { 30 }
+val LocalInternetBgDimEnabled = androidx.compose.runtime.compositionLocalOf { true }
+val LocalInternetBgDimPercent = androidx.compose.runtime.compositionLocalOf { 35 }
 
 private val SCENIC_BG_URLS = listOf(
     "https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=1280&q=75&auto=format&fit=crop",
@@ -487,7 +489,9 @@ private val SCENIC_BG_URLS = listOf(
 @Composable
 fun InternetBackgroundLayer(
     intervalSec: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dimEnabled: Boolean = LocalInternetBgDimEnabled.current,
+    dimPercent: Int = LocalInternetBgDimPercent.current
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val bgIndex = androidx.compose.runtime.remember {
@@ -516,7 +520,7 @@ fun InternetBackgroundLayer(
             val request = androidx.compose.runtime.remember(url) {
                 coil.request.ImageRequest.Builder(context)
                     .data(url)
-                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android TV) OpenIPTV/6.5")
+                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android TV) OpenIPTV/6.6")
                     .allowHardware(false)
                     .size(1280, 720)
                     .crossfade(true)
@@ -544,11 +548,11 @@ fun InternetBackgroundLayer(
                 },
                 modifier = Modifier.fillMaxSize()
             )
-            if (isLoaded.value) {
+            if (isLoaded.value && dimEnabled && dimPercent > 0) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.35f))
+                        .background(Color.Black.copy(alpha = (dimPercent / 100f).coerceIn(0f, 0.9f)))
                 )
             }
         }
@@ -577,10 +581,16 @@ fun StyledBackground(
 ) {
     val internetBgEnabled = LocalInternetBgEnabled.current
     val intervalSec = LocalInternetBgIntervalSec.current
+    val dimEnabled = LocalInternetBgDimEnabled.current
+    val dimPercent = LocalInternetBgDimPercent.current
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (internetBgEnabled) {
-            InternetBackgroundLayer(intervalSec = intervalSec)
+            InternetBackgroundLayer(
+                intervalSec = intervalSec,
+                dimEnabled = dimEnabled,
+                dimPercent = dimPercent
+            )
         }
         content()
     }

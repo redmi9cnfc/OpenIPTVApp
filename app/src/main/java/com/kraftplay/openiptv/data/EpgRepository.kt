@@ -5,8 +5,11 @@ import com.kraftplay.openiptv.model.EpgProgram
 import com.kraftplay.openiptv.model.EpgSource
 import com.kraftplay.openiptv.parser.XmlTvParser
 import com.kraftplay.openiptv.util.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedInputStream
@@ -69,6 +72,8 @@ class EpgRepository(
             val compressed = compressedStore.getProgramsInWindow(now, windowPastMs, windowFutureMs)
             if (compressed.isNotEmpty()) return@withContext compressed
             epgDao.getProgramsInWindow(now, windowPastMs, windowFutureMs)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to load cached EPG programs", e)
             emptyList()
@@ -130,6 +135,8 @@ class EpgRepository(
             val compressed = compressedStore.searchPrograms(q, now)
             if (compressed.isNotEmpty()) return@withContext compressed
             epgDao.searchPrograms(q, now)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to search EPG programs", e)
             emptyList()
@@ -147,6 +154,8 @@ class EpgRepository(
             var totalBytes = if (dbFile.exists()) dbFile.length() else 0L
             if (walFile.exists()) totalBytes += walFile.length()
             totalBytes / (1024.0 * 1024.0)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to compute EPG DB size", e)
             0.0
@@ -157,6 +166,8 @@ class EpgRepository(
         try {
             val totalBytes = cacheDir.listFiles()?.sumOf { it.length() } ?: 0L
             totalBytes / (1024.0 * 1024.0)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to compute EPG cache size", e)
             0.0
@@ -200,12 +211,15 @@ class EpgRepository(
                         writer.writeBatch(batch)
                         parsedCount += batch.size
                         onBatchStored?.invoke(parsedCount)
+                    } catch (ce: CancellationException) {
+                        throw ce
                     } catch (e: Exception) {
                         AppLogger.e("EpgRepository", "Failed to store EPG batch for ${source.name}", e)
                     }
                 }
             }
             writer.commit()
+            coroutineContext.ensureActive()
             // Remove legacy uncompressed SQLite rows for this source once compressed store is written
             runCatching {
                 epgDao.deleteBySourceUrlLower(source.url.lowercase(Locale.ROOT))
@@ -255,6 +269,7 @@ class EpgRepository(
                 var bytesReadTotal = 0L
                 FileOutputStream(tempFile).use { fos ->
                     while (true) {
+                        coroutineContext.ensureActive()
                         val read = rawStream.read(buffer)
                         if (read == -1) break
                         fos.write(buffer, 0, read)
@@ -311,6 +326,9 @@ class EpgRepository(
                     false
                 }
             }
+        } catch (ce: CancellationException) {
+            runCatching { if (tempFile.exists()) tempFile.delete() }
+            throw ce
         } catch (e: Exception) {
             runCatching { if (tempFile.exists()) tempFile.delete() }
             AppLogger.e("EpgRepository", "Failed to fetch EPG from ${source.url}", e)
@@ -344,6 +362,8 @@ class EpgRepository(
             runCatching {
                 (database ?: EpgDatabase.getDatabase(context)).compactStorage()
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             AppLogger.e("EpgRepository", "Failed to clear EPG database", e)
         }

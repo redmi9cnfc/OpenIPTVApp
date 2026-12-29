@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.WindowManager
+import android.widget.Toast
+import com.kraftplay.openiptv.service.EpgReminderManager
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -320,6 +322,15 @@ fun PlayerScreen(
     var showPasswordDialog by remember { mutableStateOf<Triple<IptvChannel, String, String>?>(null) }
     var tempPassword by remember { mutableStateOf("") }
     var passwordError by remember { mutableStateOf(false) }
+    var channelNumberInput by remember { mutableStateOf("") }
+    var ignoreConfirmUpAfterShowPanel by remember { mutableStateOf(false) }
+
+    LaunchedEffect(ignoreConfirmUpAfterShowPanel) {
+        if (ignoreConfirmUpAfterShowPanel) {
+            delay(600L)
+            ignoreConfirmUpAfterShowPanel = false
+        }
+    }
 
     val autoFallbackEnabled by viewModel.autoFallbackStreams.collectAsState()
     var retryCount by remember { mutableIntStateOf(0) }
@@ -335,6 +346,35 @@ fun PlayerScreen(
     fun userInteracted() {
         lastInteractionTime = System.currentTimeMillis()
         showInfoPanel = true
+    }
+
+    fun switchToChannelNumber(rawInput: String) {
+        val number = rawInput.toIntOrNull() ?: return
+        val targetChannel = allChannels.getOrNull(number - 1)
+        if (targetChannel == null) {
+            Toast.makeText(context, tr("Канал #{0} не найден", number), Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (targetChannel.isLocked) {
+            showPasswordDialog = Triple(targetChannel, "play", "")
+            exoPlayer.pause()
+        } else {
+            archiveLiveUrl = null
+            archiveStartTimeMs = null
+            archiveEndTimeMs = null
+            archiveStreamStartMs = null
+            currentUrl = targetChannel.url
+        }
+        userInteracted()
+    }
+
+    LaunchedEffect(channelNumberInput) {
+        if (channelNumberInput.isNotEmpty()) {
+            delay(1800L)
+            val pending = channelNumberInput
+            channelNumberInput = ""
+            switchToChannelNumber(pending)
+        }
     }
 
     fun switchToNextChannel() {
@@ -632,6 +672,9 @@ fun PlayerScreen(
 
     BackHandler {
         when {
+            channelNumberInput.isNotEmpty() -> {
+                channelNumberInput = ""
+            }
             showTvEpgOverlay -> {
                 showTvEpgOverlay = false
                 runCatching { playerRootFocusRequester.requestFocus() }
@@ -655,7 +698,10 @@ fun PlayerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            com.kraftplay.openiptv.service.SharedPlayerManager.stopPlayback()
+            // Do not kill AudioMiniPlayer if MainScreen already resumed it during the exit animation
+            if (!com.kraftplay.openiptv.ui.main.getSharedAudioMiniPlayerState().isPlaying) {
+                com.kraftplay.openiptv.service.SharedPlayerManager.stopPlayback()
+            }
         }
     }
 
@@ -696,6 +742,35 @@ fun PlayerScreen(
                 val isConfirm = keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
                         keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
                         keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                val digitChar = when (keyCode) {
+                    android.view.KeyEvent.KEYCODE_0, android.view.KeyEvent.KEYCODE_NUMPAD_0 -> '0'
+                    android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_NUMPAD_1 -> '1'
+                    android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_NUMPAD_2 -> '2'
+                    android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_NUMPAD_3 -> '3'
+                    android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_NUMPAD_4 -> '4'
+                    android.view.KeyEvent.KEYCODE_5, android.view.KeyEvent.KEYCODE_NUMPAD_5 -> '5'
+                    android.view.KeyEvent.KEYCODE_6, android.view.KeyEvent.KEYCODE_NUMPAD_6 -> '6'
+                    android.view.KeyEvent.KEYCODE_7, android.view.KeyEvent.KEYCODE_NUMPAD_7 -> '7'
+                    android.view.KeyEvent.KEYCODE_8, android.view.KeyEvent.KEYCODE_NUMPAD_8 -> '8'
+                    android.view.KeyEvent.KEYCODE_9, android.view.KeyEvent.KEYCODE_NUMPAD_9 -> '9'
+                    else -> null
+                }
+                if (digitChar != null && !showTracksDialog && !showSpeedDialog && !showArchiveDialog && showPasswordDialog == null) {
+                    if (event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && event.nativeKeyEvent.repeatCount == 0) {
+                        if (channelNumberInput.length < 5) {
+                            channelNumberInput += digitChar
+                        }
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                if (channelNumberInput.isNotEmpty() && isConfirm) {
+                    if (event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                        val pending = channelNumberInput
+                        channelNumberInput = ""
+                        switchToChannelNumber(pending)
+                    }
+                    return@onPreviewKeyEvent true
+                }
                 when {
                     keyCode == android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> {
                         if (event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && event.nativeKeyEvent.repeatCount == 0) {
@@ -819,7 +894,10 @@ fun PlayerScreen(
                         }
                     }
                     isConfirm -> {
-                        if (showInfoPanel || showTvEpgOverlay || showTvChannelsOverlay) {
+                        if (ignoreConfirmUpAfterShowPanel && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_UP) {
+                            ignoreConfirmUpAfterShowPanel = false
+                            true
+                        } else if (showInfoPanel || showTvEpgOverlay || showTvChannelsOverlay) {
                             if (showInfoPanel && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                                 lastInteractionTime = System.currentTimeMillis()
                             }
@@ -827,6 +905,7 @@ fun PlayerScreen(
                         }
                         else {
                             if (event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                                ignoreConfirmUpAfterShowPanel = true
                                 userInteracted()
                             }
                             true
@@ -1019,27 +1098,85 @@ fun PlayerScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Button(
+                            ExpressivePlayerIconButton(
                                 onClick = {
+                                    userInteracted()
+                                    switchToPreviousChannel()
+                                },
+                                icon = Icons.Rounded.SkipPrevious,
+                                contentDescription = tr("Предыдущий канал")
+                            )
+                            ExpressivePlayerIconButton(
+                                onClick = {
+                                    userInteracted()
                                     if (isPlaying) exoPlayer.pause() else exoPlayer.play()
                                 },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(if (isPlaying) tr("Остановить") else tr("Играть"))
-                            }
-                            OutlinedButton(
+                                icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) tr("Остановить") else tr("Играть"),
+                                active = true
+                            )
+                            ExpressivePlayerIconButton(
+                                onClick = {
+                                    userInteracted()
+                                    switchToNextChannel()
+                                },
+                                icon = Icons.Rounded.SkipNext,
+                                contentDescription = tr("Следующий канал")
+                            )
+                            ExpressivePlayerIconButton(
                                 onClick = {
                                     exoPlayer.stop()
                                     onExitChannel()
                                 },
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(tr("Выйти"))
-                            }
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = tr("Выйти")
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (channelNumberInput.isNotEmpty()) {
+            val enteredNum = channelNumberInput.toIntOrNull()
+            val matchedChannel = enteredNum?.let { allChannels.getOrNull(it - 1) }
+            val isGlass = uiStyle == "LiquidGlass"
+            val glassType = LocalLiquidGlassType.current
+            val badgeShape = RoundedCornerShape(18.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 28.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Surface(
+                    shape = badgeShape,
+                    color = if (isGlass) Color(0xFF0E131D).copy(alpha = 0.72f) else Color.Black.copy(alpha = 0.82f),
+                    modifier = if (isGlass) Modifier.liquidGlass(badgeShape, glassType, 18.dp) else Modifier
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = channelNumberInput,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Column {
+                            Text(
+                                text = matchedChannel?.name ?: tr("Канал не найден"),
+                                color = if (matchedChannel != null) Color.White else Color.White.copy(alpha = 0.55f),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -1458,6 +1595,18 @@ fun PlayerScreen(
                         )
 
                         ExpressivePlayerIconButton(
+                            onClick = { userInteracted(); switchToPreviousChannel() },
+                            icon = Icons.Rounded.SkipPrevious,
+                            contentDescription = null
+                        )
+
+                        ExpressivePlayerIconButton(
+                            onClick = { userInteracted(); switchToNextChannel() },
+                            icon = Icons.Rounded.SkipNext,
+                            contentDescription = null
+                        )
+
+                        ExpressivePlayerIconButton(
                             onClick = { userInteracted(); showArchiveDialog = true },
                             icon = Icons.Rounded.History,
                             contentDescription = tr("Архив"),
@@ -1577,6 +1726,8 @@ fun PlayerScreen(
                 channelName = ch?.name ?: tr("Канал"),
                 programs = overlayPrograms,
                 hasCatchup = hasChannelCatchup,
+                isArchivePlayback = isArchivePlayback,
+                archiveStartTimeMs = archiveStartTimeMs,
                 onPlayArchive = { prog ->
                     val targetCh = currentChannel ?: return@PlayerEpgTimelineOverlay
                     val effectiveMode = if (catchupMode.equals("Auto", true)) {
@@ -1664,200 +1815,132 @@ fun PlayerScreen(
             )
         }
 
-        // Archive Dialog
+        // Archive / Program Guide Dialog (unified TiviMate-style EPG)
         if (showArchiveDialog) {
-            val archivePrograms = remember(showArchiveDialog, currentChannel, epgPrograms) {
-                viewModel.getChannelArchivePrograms(currentChannel)
-            }
-
-            val groupedByDay = remember(archivePrograms) {
-                val dayFormat = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
-                archivePrograms.groupBy { p ->
-                    val dateStr = dayFormat.format(Date(p.startTime))
-                    dateStr.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+            val ch = currentChannel
+            val overlayPrograms = remember(showArchiveDialog, ch, epgPrograms) {
+                if (ch == null) emptyList()
+                else {
+                    val past = viewModel.getChannelArchivePrograms(ch)
+                    val upcoming = epgPrograms.filter { p ->
+                        val pId = p.channelIdLower.ifEmpty { p.channelId.lowercase(Locale.ROOT).trim() }
+                        val cEpg = ch.epgId?.lowercase(Locale.ROOT)?.trim()
+                        val cTvg = ch.tvgName?.lowercase(Locale.ROOT)?.trim()
+                        val cName = ch.name.lowercase(Locale.ROOT).trim()
+                        pId == cEpg || pId == cTvg || pId == cName
+                    }
+                    (past + upcoming).distinctBy { "${it.startTime}_${it.title}" }.sortedBy { it.startTime }
                 }
             }
+            val chCatchup = ch?.catchup?.trim()?.lowercase(Locale.ROOT)
+            val hasChannelCatchup = ch != null &&
+                chCatchup != "none" && chCatchup != "0" && chCatchup != "false" && (
+                !ch.catchupSource.isNullOrBlank() ||
+                    !ch.catchup.isNullOrBlank() ||
+                    (ch.catchupDays != null && ch.catchupDays > 0) ||
+                    ch.url.contains("timeshift", ignoreCase = true) ||
+                    ch.url.contains("catchup", ignoreCase = true) ||
+                    ch.url.contains("archive", ignoreCase = true)
+                )
 
-            InPageDialog(
-                onDismissRequest = { showArchiveDialog = false },
-                shape = RoundedCornerShape(28.dp),
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                title = { Text("${tr("Архив")} — ${currentChannel?.name ?: tr("Канал")}") },
-                text = {
-                    Box(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp), contentAlignment = Alignment.Center) {
-                        if (archivePrograms.isNotEmpty()) {
-                            val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                groupedByDay.forEach { (dayHeader, programsForDay) ->
-                                    item(key = "header_$dayHeader") {
-                                        Text(
-                                            dayHeader,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)
-                                        )
-                                    }
-                                    items(programsForDay, key = { "${it.channelId}_${it.title}_${it.startTime}" }) { archivedProgram ->
-                                        GroupItem(
-                                            onClick = {
-                                                val ch = currentChannel
-                                                if (ch != null) {
-                                                    val archiveUrl = CatchupUrlBuilder.build(
-                                                        liveUrl = ch.url,
-                                                        sourceTemplate = ch.catchupSource,
-                                                        mode = if (catchupMode.equals("Auto", true)) (ch.catchup?.takeIf { value -> value.isNotBlank() && !value.equals("none", true) && !value.equals("0", true) } ?: if (!ch.catchupSource.isNullOrBlank()) "Default" else "Flussonic") else catchupMode,
-                                                        startTimeMs = archivedProgram.startTime,
-                                                        endTimeMs = archivedProgram.endTime
-                                                    )
-                                                    if (archiveUrl != null) {
-                                                        if (archiveLiveUrl == null) archiveLiveUrl = ch.url
-                                                        archiveStartTimeMs = archivedProgram.startTime
-                                                        archiveEndTimeMs = archivedProgram.endTime
-                                                        archiveStreamStartMs = archivedProgram.startTime
-                                                        currentUrl = archiveUrl
-                                                        showArchiveDialog = false
-                                                        playbackError = null
-                                                        isBuffering = true
-                                                        userInteracted()
-                                                    }
-                                                }
-                                            }
-                                        ) {
-                                            Column(Modifier.padding(12.dp)) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        archivedProgram.title,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                    Surface(
-                                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                                        shape = RoundedCornerShape(6.dp)
-                                                    ) {
-                                                        Text(
-                                                            "${timeFormat.format(Date(archivedProgram.startTime))} – ${timeFormat.format(Date(archivedProgram.endTime))}",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                            fontWeight = FontWeight.Bold,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                        )
-                                                    }
-                                                }
-                                                if (!archivedProgram.description.isNullOrBlank()) {
-                                                    Spacer(Modifier.height(4.dp))
-                                                    Text(
-                                                        archivedProgram.description,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 2,
-                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            val rewindOptions = remember {
-                                listOf(
-                                    1 to tr("1 час назад"),
-                                    2 to tr("2 часа назад"),
-                                    5 to tr("5 часов назад"),
-                                    12 to tr("12 часов назад"),
-                                    24 to tr("1 день назад (24 часа)"),
-                                    48 to tr("2 дня назад (48 часов)"),
-                                    72 to tr("3 дня назад (72 часа)"),
-                                    120 to tr("5 дней назад (120 часов)"),
-                                    168 to tr("7 дней назад (168 часов)")
-                                )
-                            }
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                item {
-                                    Text(
-                                        tr("Быстрый переход в архив"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(bottom = 6.dp)
-                                    )
-                                }
-                                items(rewindOptions) { (hours, label) ->
-                                    GroupItem(
-                                        onClick = {
-                                            val ch = currentChannel
-                                            if (ch != null) {
-                                                val secondsBack = hours * 3600L
-                                                val nowMs = System.currentTimeMillis()
-                                                val startTimeMs = nowMs - secondsBack * 1000L
-                                                val endTimeMs = nowMs
-                                                val effectiveMode = if (catchupMode.equals("Auto", true)) {
-                                                    ch.catchup?.takeIf { value -> value.isNotBlank() && !value.equals("none", true) && !value.equals("0", true) }
-                                                        ?: if (!ch.catchupSource.isNullOrBlank()) "Default" else "Flussonic"
-                                                } else catchupMode
-
-                                                val archiveUrl = CatchupUrlBuilder.build(
-                                                    liveUrl = ch.url,
-                                                    sourceTemplate = ch.catchupSource,
-                                                    mode = effectiveMode,
-                                                    startTimeMs = startTimeMs,
-                                                    endTimeMs = endTimeMs
-                                                ) ?: CatchupUrlBuilder.buildRelative(
-                                                    liveUrl = ch.url,
-                                                    mode = effectiveMode,
-                                                    secondsBack = secondsBack
-                                                )
-
-                                                if (archiveUrl != null) {
-                                                    if (archiveLiveUrl == null) archiveLiveUrl = ch.url
-                                                    archiveStartTimeMs = startTimeMs
-                                                    archiveEndTimeMs = endTimeMs
-                                                    archiveStreamStartMs = startTimeMs
-                                                    currentUrl = archiveUrl
-                                                    showArchiveDialog = false
-                                                    playbackError = null
-                                                    isBuffering = true
-                                                    userInteracted()
-                                                }
-                                            }
-                                        }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.History,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(end = 12.dp)
-                                            )
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+            if (ch != null) {
+                com.kraftplay.openiptv.ui.components.EpgScheduleDialog(
+                    channel = ch,
+                    programs = overlayPrograms,
+                    hasCatchup = hasChannelCatchup,
+                    isCurrentChannelLive = !isArchivePlayback,
+                    onDismiss = {
+                        showArchiveDialog = false
+                        runCatching { playerRootFocusRequester.requestFocus() }
+                    },
+                    onWatchLive = {
+                        val live = archiveLiveUrl
+                        if (live != null) {
+                            archiveLiveUrl = null
+                            archiveStartTimeMs = null
+                            archiveEndTimeMs = null
+                            archiveStreamStartMs = null
+                            currentUrl = live
                         }
+                        showArchiveDialog = false
+                        runCatching { playerRootFocusRequester.requestFocus() }
+                    },
+                    onPlayArchive = { prog ->
+                        val targetCh = currentChannel ?: return@EpgScheduleDialog
+                        val effectiveMode = if (catchupMode.equals("Auto", true)) {
+                            targetCh.catchup?.takeIf { value -> value.isNotBlank() && !value.equals("none", true) && !value.equals("0", true) }
+                                ?: if (!targetCh.catchupSource.isNullOrBlank()) "Default" else "Flussonic"
+                        } else catchupMode
+                        val archiveUrl = CatchupUrlBuilder.build(
+                            liveUrl = targetCh.url,
+                            sourceTemplate = targetCh.catchupSource,
+                            mode = effectiveMode,
+                            startTimeMs = prog.startTime,
+                            endTimeMs = prog.endTime
+                        ) ?: CatchupUrlBuilder.buildRelative(
+                            liveUrl = targetCh.url,
+                            mode = effectiveMode,
+                            secondsBack = ((System.currentTimeMillis() - prog.startTime) / 1000L).coerceAtLeast(10L)
+                        )
+                        if (archiveUrl != null) {
+                            if (archiveLiveUrl == null) archiveLiveUrl = targetCh.url
+                            archiveStartTimeMs = prog.startTime
+                            archiveEndTimeMs = prog.endTime
+                            archiveStreamStartMs = prog.startTime
+                            currentUrl = archiveUrl
+                            playbackError = null
+                            isBuffering = true
+                            userInteracted()
+                        }
+                        showArchiveDialog = false
+                        runCatching { playerRootFocusRequester.requestFocus() }
+                    },
+                    onSetReminder = { prog ->
+                        EpgReminderManager.scheduleReminder(
+                            context = context,
+                            programTitle = prog.title,
+                            channelName = ch.name,
+                            channelUrl = ch.url,
+                            startTimeMs = prog.startTime
+                        )
+                        Toast.makeText(context, tr("Напоминание установлено"), Toast.LENGTH_SHORT).show()
+                    },
+                    onQuickRewind = { secondsBack ->
+                        val targetCh = currentChannel ?: return@EpgScheduleDialog
+                        val nowMs = System.currentTimeMillis()
+                        val startTimeMs = nowMs - secondsBack * 1000L
+                        val effectiveMode = if (catchupMode.equals("Auto", true)) {
+                            targetCh.catchup?.takeIf { value -> value.isNotBlank() && !value.equals("none", true) && !value.equals("0", true) }
+                                ?: if (!targetCh.catchupSource.isNullOrBlank()) "Default" else "Flussonic"
+                        } else catchupMode
+                        val archiveUrl = CatchupUrlBuilder.build(
+                            liveUrl = targetCh.url,
+                            sourceTemplate = targetCh.catchupSource,
+                            mode = effectiveMode,
+                            startTimeMs = startTimeMs,
+                            endTimeMs = nowMs
+                        ) ?: CatchupUrlBuilder.buildRelative(
+                            liveUrl = targetCh.url,
+                            mode = effectiveMode,
+                            secondsBack = secondsBack
+                        )
+                        if (archiveUrl != null) {
+                            if (archiveLiveUrl == null) archiveLiveUrl = targetCh.url
+                            archiveStartTimeMs = startTimeMs
+                            archiveEndTimeMs = nowMs
+                            archiveStreamStartMs = startTimeMs
+                            currentUrl = archiveUrl
+                            playbackError = null
+                            isBuffering = true
+                            userInteracted()
+                        }
+                        showArchiveDialog = false
+                        runCatching { playerRootFocusRequester.requestFocus() }
                     }
-                },
-                confirmButton = { TextButton(onClick = { showArchiveDialog = false }) { Text(tr("Закрыть")) } }
-            )
+                )
+            } else {
+                showArchiveDialog = false
+            }
         }
 
         // Audio & Subtitle Tracks Dialog

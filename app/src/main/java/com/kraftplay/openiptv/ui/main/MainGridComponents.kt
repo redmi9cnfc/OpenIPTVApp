@@ -304,6 +304,7 @@ fun channelGridCells(mode: String): GridCells = when (mode) {
     "SideBySide", "SideBySideLarge", "SideBySideHuge" -> GridCells.Fixed(2)
     "SideBySideSmall" -> GridCells.Fixed(3)
     "NarrowCards" -> GridCells.Fixed(4)
+    "Medium4" -> GridCells.Fixed(4)
     "Small5" -> GridCells.Fixed(5)
     "Tiny6" -> GridCells.Fixed(6)
     "SmallCards" -> GridCells.Adaptive(minSize = 112.dp)
@@ -341,6 +342,7 @@ fun ChannelCard(
         "Large", "LargeCards" -> 220.dp
         "SmallCards" -> 138.dp
         "NarrowCards" -> 118.dp
+        "Medium4" -> 168.dp
         "Small5" -> 156.dp
         "Tiny6" -> 140.dp
         "SideBySideSmall" -> 132.dp
@@ -486,8 +488,9 @@ fun ChannelCard(
                     if (channel.isPinned) Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                 }
             } else {
-                val isUltraCompact = listSize in listOf("NarrowCards", "Small5", "Tiny6")
+                val isUltraCompact = listSize in listOf("NarrowCards", "Medium4", "Small5", "Tiny6")
                 val cardPadding = when (listSize) {
+                    "Medium4" -> 7.dp
                     "Small5" -> 6.dp
                     "Tiny6" -> 5.dp
                     "NarrowCards" -> 4.dp
@@ -500,6 +503,7 @@ fun ChannelCard(
                                 max = when (listSize) {
                                     "Tiny6" -> 66.dp
                                     "Small5" -> 74.dp
+                                    "Medium4" -> 78.dp
                                     "Compact" -> 48.dp
                                     else -> 75.dp
                                 }
@@ -565,7 +569,7 @@ fun ChannelCard(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
 
-                        if (nextProgram != null && listSize != "Tiny6" && listSize != "Small5") {
+                        if (nextProgram != null && listSize != "Tiny6" && listSize != "Small5" && listSize != "Medium4") {
                             Text(
                                 text = "${tr("Далее:")} ${nextProgram.title}",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = (fontSize - 4).sp),

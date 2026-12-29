@@ -19,10 +19,13 @@ import com.kraftplay.openiptv.util.AppLocaleHelper
 import com.kraftplay.openiptv.util.AppLogger
 import com.kraftplay.openiptv.util.EpgMatcher
 import com.kraftplay.openiptv.util.PinHashUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,8 +38,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.coroutineContext
 import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
@@ -118,6 +124,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var epgIndex = EpgIndexUseCase.EpgIndex()
     private var epgRefreshJob: Job? = null
+    private val epgOperationMutex = Mutex()
     private val xmlTvChannelNamesMap = ConcurrentHashMap<String, List<String>>()
     private val xmlTvChannelIconsMap = ConcurrentHashMap<String, String>()
 
@@ -212,6 +219,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val clockShowSeconds = MutableStateFlow(settingsRepo.getBoolean("clock_show_seconds", false))
     val internetBgEnabled = MutableStateFlow(settingsRepo.getBoolean("internet_bg_enabled", false))
     val internetBgIntervalSec = MutableStateFlow(settingsRepo.getInt("internet_bg_interval_sec", 30))
+    val internetBgDimEnabled = MutableStateFlow(settingsRepo.getBoolean("internet_bg_dim_enabled", true))
+    val internetBgDimPercent = MutableStateFlow(settingsRepo.getInt("internet_bg_dim_percent", 35))
     val clockPosition = MutableStateFlow(settingsRepo.getString("clock_position", "Top right"))
     val topBarPosition = MutableStateFlow(settingsRepo.getString("top_bar_position", "Top"))
     val language = MutableStateFlow(
@@ -887,126 +896,144 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        val previousJob = if (force) epgRefreshJob else null
         if (force) {
-            epgRefreshJob?.cancel()
+            previousJob?.cancel()
         }
         _isEpgLoading.value = true
         _epgStatus.value = "LOADING"
 
-        epgRefreshJob = viewModelScope.launch(Dispatchers.IO) {
+        val newJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val epgNow = System.currentTimeMillis()
-                val cutoffTime = epgNow - 24L * 60L * 60L * 1000L
-                val futureLimit = epgNow + 7L * 24L * 60L * 60L * 1000L
+                if (force) {
+                    runCatching { previousJob?.join() }
+                }
+                coroutineContext.ensureActive()
+                epgOperationMutex.withLock {
+                    coroutineContext.ensureActive()
+                    val epgNow = System.currentTimeMillis()
+                    val cutoffTime = epgNow - 24L * 60L * 60L * 1000L
+                    val futureLimit = epgNow + 7L * 24L * 60L * 60L * 1000L
 
-                val allEnabledUrls = _epgSources.value.filter { it.enabled }.map { it.url }
-                epgRepo.deleteOrphanedSources(allEnabledUrls)
-                epgRepo.pruneAndCompact(cutoffTime, futureLimit)
+                    val allEnabledUrls = _epgSources.value.filter { it.enabled }.map { it.url }
+                    epgRepo.deleteOrphanedSources(allEnabledUrls)
+                    epgRepo.pruneAndCompact(cutoffTime, futureLimit)
 
-                // OTT Navigator-style: only parse & store EPG for channels actually present in playlists
-                val allowedChannelKeys = _rawChannels.value.flatMap { ch ->
-                    buildList {
-                        ch.epgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(::add)
-                        ch.tvgName?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(::add)
-                        ch.name.trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }?.let(::add)
-                    }
-                }.toSet().takeIf { it.isNotEmpty() }
+                    // OTT Navigator-style: only parse & store EPG for channels actually present in playlists
+                    val allowedChannelKeys = _rawChannels.value.flatMap { ch ->
+                        buildList {
+                            ch.epgId?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(::add)
+                            ch.tvgName?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(::add)
+                            ch.name.trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }?.let(::add)
+                        }
+                    }.toSet().takeIf { it.isNotEmpty() }
 
-                var anyFetched = false
-                for (source in enabledSources) {
-                    var lastProgressMs = 0L
-                    val success = epgRepo.fetchAndStoreEpg(
-                        source = source,
-                        cutoffTime = cutoffTime,
-                        futureLimit = futureLimit,
-                        allowedChannelKeys = allowedChannelKeys,
-                        onHttpError = { code ->
-                            withContext(Dispatchers.Main) {
-                                _epgStatus.value = "HTTP $code: ${source.name}"
-                            }
-                        },
-                        onChannelNamesParsed = { namesMap ->
-                            xmlTvChannelNamesMap.putAll(namesMap)
-                            saveXmlTvChannelNamesToPrefs()
-                        },
-                        onChannelIconsParsed = { iconsMap ->
-                            xmlTvChannelIconsMap.putAll(iconsMap)
-                            saveXmlTvChannelIconsToPrefs()
-                            _epgChannelIcons.value = xmlTvChannelIconsMap.toMap()
-                        },
-                        onBatchStored = { parsedCount ->
-                            _epgStatus.value = "${source.name}: $parsedCount EPG"
-                        },
-                        onProgress = { current, total ->
-                            val now = System.currentTimeMillis()
-                            if (now - lastProgressMs >= 250 || (total > 0L && current >= total)) {
-                                lastProgressMs = now
-                                val currentMB = current / (1024.0 * 1024.0)
-                                _epgStatus.value = if (total > 0L) {
-                                    val totalMB = total / (1024.0 * 1024.0)
-                                    val percent = (current * 100 / total).toInt().coerceIn(0, 99)
-                                    String.format(Locale.US, "%s: %.1f/%.1f MB (%d%%)", source.name, currentMB, totalMB, percent)
-                                } else {
-                                    String.format(Locale.US, "%s: %.1f MB", source.name, currentMB)
+                    var anyFetched = false
+                    for (source in enabledSources) {
+                        coroutineContext.ensureActive()
+                        var lastProgressMs = 0L
+                        val success = epgRepo.fetchAndStoreEpg(
+                            source = source,
+                            cutoffTime = cutoffTime,
+                            futureLimit = futureLimit,
+                            allowedChannelKeys = allowedChannelKeys,
+                            onHttpError = { code ->
+                                withContext(Dispatchers.Main) {
+                                    _epgStatus.value = "HTTP $code: ${source.name}"
+                                }
+                            },
+                            onChannelNamesParsed = { namesMap ->
+                                xmlTvChannelNamesMap.putAll(namesMap)
+                                saveXmlTvChannelNamesToPrefs()
+                            },
+                            onChannelIconsParsed = { iconsMap ->
+                                xmlTvChannelIconsMap.putAll(iconsMap)
+                                saveXmlTvChannelIconsToPrefs()
+                                _epgChannelIcons.value = xmlTvChannelIconsMap.toMap()
+                            },
+                            onBatchStored = { parsedCount ->
+                                _epgStatus.value = "${source.name}: $parsedCount EPG"
+                            },
+                            onProgress = { current, total ->
+                                val now = System.currentTimeMillis()
+                                if (now - lastProgressMs >= 250 || (total > 0L && current >= total)) {
+                                    lastProgressMs = now
+                                    val currentMB = current / (1024.0 * 1024.0)
+                                    _epgStatus.value = if (total > 0L) {
+                                        val totalMB = total / (1024.0 * 1024.0)
+                                        val percent = (current * 100 / total).toInt().coerceIn(0, 99)
+                                        String.format(Locale.US, "%s: %.1f/%.1f MB (%d%%)", source.name, currentMB, totalMB, percent)
+                                    } else {
+                                        String.format(Locale.US, "%s: %.1f MB", source.name, currentMB)
+                                    }
                                 }
                             }
+                        )
+                        if (success) {
+                            anyFetched = true
                         }
+                    }
+
+                    coroutineContext.ensureActive()
+                    val now = System.currentTimeMillis()
+                    val updatedSources = _epgSources.value.map { source ->
+                        if (enabledSources.any { it.id == source.id }) source.copy(lastUpdatedTime = now) else source
+                    }
+                    _epgSources.value = updatedSources
+                    playlistRepo.saveEpgSources(updatedSources)
+
+                    // Immediately load and display fresh EPG on all channels BEFORE slow SQLite VACUUM
+                    val validPrograms = epgRepo.getCachedPrograms(
+                        windowPastMs = 6L * 3600L * 1000L,
+                        windowFutureMs = 24L * 3600L * 1000L
                     )
-                    if (success) {
-                        anyFetched = true
+                    processLoadedEpg(validPrograms)
+                    updateEpgDbSize()
+
+                    withContext(Dispatchers.Main) {
+                        _epgStatus.value = if (validPrograms.isNotEmpty()) "LOADED:${validPrograms.size}:100%" else "EPG_UPDATED"
+                    }
+
+                    // Prune/compact legacy SQLite rows after UI is already updated
+                    runCatching {
+                        epgRepo.pruneAndCompact(now - 24L * 60L * 60L * 1000L, now + 7L * 24L * 60L * 60L * 1000L, compact = anyFetched)
+                        updateEpgDbSize()
                     }
                 }
-
-                val now = System.currentTimeMillis()
-                val updatedSources = _epgSources.value.map { source ->
-                    if (enabledSources.any { it.id == source.id }) source.copy(lastUpdatedTime = now) else source
-                }
-                _epgSources.value = updatedSources
-                playlistRepo.saveEpgSources(updatedSources)
-
-                // Immediately load and display fresh EPG on all channels BEFORE slow SQLite VACUUM
-                val validPrograms = epgRepo.getCachedPrograms(
-                    windowPastMs = 6L * 3600L * 1000L,
-                    windowFutureMs = 24L * 3600L * 1000L
-                )
-                processLoadedEpg(validPrograms)
-                updateEpgDbSize()
-
-                withContext(Dispatchers.Main) {
-                    _epgStatus.value = if (validPrograms.isNotEmpty()) "LOADED:${validPrograms.size}:100%" else "EPG_UPDATED"
-                }
-
-                // Prune/compact legacy SQLite rows after UI is already updated
-                runCatching {
-                    epgRepo.pruneAndCompact(now - 24L * 60L * 60L * 1000L, now + 7L * 24L * 60L * 60L * 1000L, compact = anyFetched)
-                    updateEpgDbSize()
-                }
-            } catch (e: Exception) {
-                AppLogger.e("MainViewModel", "Error refreshing EPG", e)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                AppLogger.e("MainViewModel", "Error refreshing EPG", t)
             } finally {
-                withContext(Dispatchers.Main) {
-                    _isEpgLoading.value = false
+                val selfJob = coroutineContext[Job]
+                withContext(NonCancellable + Dispatchers.Main) {
+                    if (epgRefreshJob == selfJob) {
+                        _isEpgLoading.value = false
+                    }
                 }
             }
         }
+        epgRefreshJob = newJob
     }
 
     fun clearAllEpg() {
         val activeJob = epgRefreshJob
         epgRefreshJob = null
         activeJob?.cancel()
-        viewModelScope.launch(Dispatchers.Main) {
+        val clearJob = viewModelScope.launch(Dispatchers.Main) {
             _isEpgLoading.value = true
             _epgStatus.value = "CLEARING"
             try {
                 withContext(Dispatchers.IO) {
-                    activeJob?.join()
-                    epgRepo.clearAll()
-                    epgIndex = EpgIndexUseCase.EpgIndex()
-                    xmlTvChannelNamesMap.clear()
-                    xmlTvChannelIconsMap.clear()
-                    settingsRepo.remove("xmltv_channel_names_json")
-                    settingsRepo.remove("xmltv_channel_icons_json")
+                    runCatching { activeJob?.join() }
+                    epgOperationMutex.withLock {
+                        epgRepo.clearAll()
+                        epgIndex = EpgIndexUseCase.EpgIndex()
+                        xmlTvChannelNamesMap.clear()
+                        xmlTvChannelIconsMap.clear()
+                        settingsRepo.remove("xmltv_channel_names_json")
+                        settingsRepo.remove("xmltv_channel_icons_json")
+                    }
                 }
                 _epgChannelIcons.value = emptyMap()
                 _epgPrograms.value = emptyList()
@@ -1014,12 +1041,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _nextPrograms.value = emptyMap()
                 _epgStatus.value = "CLEARED"
                 updateEpgDbSize()
-            } catch (e: Exception) {
-                AppLogger.e("MainViewModel", "Failed to clear EPG", e)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                AppLogger.e("MainViewModel", "Failed to clear EPG", t)
             } finally {
-                _isEpgLoading.value = false
+                withContext(NonCancellable + Dispatchers.Main) {
+                    _isEpgLoading.value = false
+                }
             }
         }
+        epgRefreshJob = clearJob
     }
 
     fun searchEpgPrograms(query: String): Flow<List<EpgProgram>> = flow {
@@ -1156,6 +1188,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "clock_transparent_bg" -> clockTransparentBg.value = value
                     "clock_show_seconds" -> clockShowSeconds.value = value
                     "internet_bg_enabled" -> internetBgEnabled.value = value
+                    "internet_bg_dim_enabled" -> internetBgDimEnabled.value = value
                     "hide_playlist_url" -> hidePlaylistUrl.value = value
                     "auto_start_last" -> autoStartLast.value = value
                     "auto_fallback_streams" -> autoFallbackStreams.value = value
@@ -1197,6 +1230,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 when (key) {
                     "auto_hide_timeout" -> autoHideTimeout.value = value
                     "internet_bg_interval_sec" -> internetBgIntervalSec.value = value
+                    "internet_bg_dim_percent" -> internetBgDimPercent.value = value.coerceIn(0, 90)
                     "card_corner_radius" -> cardCornerRadius.value = value
                     "epg_time_offset_hours" -> {
                         epgTimeOffsetHours.value = value
@@ -1359,14 +1393,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addEpgSource(name: String, url: String) {
-        val normalized = url.trim().lowercase(Locale.ROOT)
-        val deleted = settingsRepo.getStringSet("deleted_epg_urls").toMutableSet()
-        if (deleted.remove(normalized)) {
-            settingsRepo.putStringSet("deleted_epg_urls", deleted)
-        }
-        val newSource = EpgSource(UUID.randomUUID().toString(), name, url)
-        _epgSources.value = _epgSources.value + newSource
-        playlistRepo.saveEpgSources(_epgSources.value)
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        val cleanName = name.trim().ifBlank { tr("EPG источник") }
+        val normalized = cleanUrl.lowercase(Locale.ROOT)
+        runCatching {
+            val deleted = settingsRepo.getStringSet("deleted_epg_urls").toMutableSet()
+            if (deleted.remove(normalized)) {
+                settingsRepo.putStringSet("deleted_epg_urls", deleted)
+            }
+        }.onFailure { AppLogger.e("MainViewModel", "Failed to update deleted EPG set", it) }
+        val newSource = EpgSource(UUID.randomUUID().toString(), cleanName, cleanUrl)
+        val updatedList = _epgSources.value + newSource
+        _epgSources.value = updatedList
+        runCatching { playlistRepo.saveEpgSources(updatedList) }
+            .onFailure { AppLogger.e("MainViewModel", "Failed to persist new EPG source", it) }
         refreshAllEpg(force = true)
     }
 
@@ -1387,24 +1428,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         epgRefreshJob = null
         activeJob?.cancel()
 
-        viewModelScope.launch(Dispatchers.Main) {
+        val deleteJob = viewModelScope.launch(Dispatchers.Main) {
             try {
                 withContext(Dispatchers.IO) {
                     runCatching { activeJob?.join() }
-                    if (target != null) {
-                        runCatching { epgRepo.deleteBySourceUrl(target.url) }
-                            .onFailure { AppLogger.e("MainViewModel", "Failed to delete EPG rows for ${target.url}", it) }
-                    }
-                    if (remaining.isEmpty()) {
-                        epgRepo.clearAll()
-                        epgIndex = EpgIndexUseCase.EpgIndex()
-                        xmlTvChannelNamesMap.clear()
-                        xmlTvChannelIconsMap.clear()
-                        settingsRepo.remove("xmltv_channel_names_json")
-                        settingsRepo.remove("xmltv_channel_icons_json")
-                    } else {
-                        val validPrograms = epgRepo.getCachedPrograms()
-                        processLoadedEpg(validPrograms)
+                    epgOperationMutex.withLock {
+                        if (target != null) {
+                            runCatching { epgRepo.deleteBySourceUrl(target.url) }
+                                .onFailure { AppLogger.e("MainViewModel", "Failed to delete EPG rows for ${target.url}", it) }
+                        }
+                        if (remaining.isEmpty()) {
+                            epgRepo.clearAll()
+                            epgIndex = EpgIndexUseCase.EpgIndex()
+                            xmlTvChannelNamesMap.clear()
+                            xmlTvChannelIconsMap.clear()
+                            settingsRepo.remove("xmltv_channel_names_json")
+                            settingsRepo.remove("xmltv_channel_icons_json")
+                        } else {
+                            val validPrograms = epgRepo.getCachedPrograms()
+                            processLoadedEpg(validPrograms)
+                        }
                     }
                 }
                 if (remaining.isEmpty()) {
@@ -1415,10 +1458,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _epgStatus.value = "CLEARED"
                 }
                 updateEpgDbSize()
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 AppLogger.e("MainViewModel", "Failed to delete EPG source ${target?.url}", t)
             }
         }
+        epgRefreshJob = deleteJob
     }
 
     fun clearData() {

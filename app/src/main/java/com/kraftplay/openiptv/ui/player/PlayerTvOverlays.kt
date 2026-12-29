@@ -76,17 +76,25 @@ fun PlayerEpgTimelineOverlay(
     onPlayArchive: (EpgProgram) -> Unit,
     onJumpToLive: () -> Unit,
     onDismiss: () -> Unit,
+    isArchivePlayback: Boolean = false,
+    archiveStartTimeMs: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val now = remember(programs) { System.currentTimeMillis() }
     val sortedPrograms = remember(programs) {
         programs.sortedBy { it.startTime }.distinctBy { "${it.startTime}_${it.title}" }
     }
-    val currentIndex = remember(sortedPrograms, now) {
+    val currentIndex = remember(sortedPrograms, now, isArchivePlayback, archiveStartTimeMs) {
+        val archiveIdx = if (isArchivePlayback && archiveStartTimeMs != null) {
+            sortedPrograms.indexOfFirst { archiveStartTimeMs in it.startTime..it.endTime }
+        } else -1
         val liveIdx = sortedPrograms.indexOfFirst { now in it.startTime..it.endTime }
-        if (liveIdx >= 0) liveIdx
-        else sortedPrograms.indexOfFirst { it.startTime >= now }.takeIf { it >= 0 }
-            ?: (sortedPrograms.size - 1).coerceAtLeast(0)
+        when {
+            archiveIdx >= 0 -> archiveIdx
+            liveIdx >= 0 -> liveIdx
+            else -> sortedPrograms.indexOfFirst { it.startTime >= now }.takeIf { it >= 0 }
+                ?: (sortedPrograms.size - 1).coerceAtLeast(0)
+        }
     }
 
     val listState = rememberLazyListState()
@@ -192,6 +200,8 @@ fun PlayerEpgTimelineOverlay(
                     ) { index, program ->
                         val isLive = now in program.startTime..program.endTime
                         val isPast = program.endTime <= now
+                        val isWatchingArchive = isArchivePlayback && archiveStartTimeMs != null &&
+                            archiveStartTimeMs in program.startTime..program.endTime
                         val isFocusedTarget = index == currentIndex
 
                         EpgTimelineCard(
@@ -199,6 +209,7 @@ fun PlayerEpgTimelineOverlay(
                             timeRange = "${timeFmt.format(Date(program.startTime))} – ${timeFmt.format(Date(program.endTime))}",
                             isLive = isLive,
                             isPast = isPast,
+                            isWatchingArchive = isWatchingArchive,
                             hasCatchup = hasCatchup,
                             nowMs = now,
                             modifier = if (isFocusedTarget) Modifier.focusRequester(initialFocusRequester) else Modifier,
@@ -222,6 +233,7 @@ private fun EpgTimelineCard(
     timeRange: String,
     isLive: Boolean,
     isPast: Boolean,
+    isWatchingArchive: Boolean = false,
     hasCatchup: Boolean,
     nowMs: Long,
     onClick: () -> Unit,
@@ -229,14 +241,18 @@ private fun EpgTimelineCard(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(16.dp)
+    val archiveAccent = Color(0xFFFFA726)
+    val liveAccent = Color(0xFFE53935)
     val bgColor = when {
-        isFocused -> Color.Black.copy(alpha = 0.72f)
-        isLive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-        else -> Color.Black.copy(alpha = 0.42f)
+        isFocused -> Color.White.copy(alpha = 0.22f)
+        isWatchingArchive -> archiveAccent.copy(alpha = 0.26f)
+        isLive -> liveAccent.copy(alpha = 0.26f)
+        else -> Color.Black.copy(alpha = 0.45f)
     }
     val borderColor = when {
-        isFocused -> MaterialTheme.colorScheme.primary
-        isLive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+        isFocused -> Color.White
+        isWatchingArchive -> archiveAccent
+        isLive -> liveAccent
         else -> Color.White.copy(alpha = 0.2f)
     }
 
@@ -247,7 +263,7 @@ private fun EpgTimelineCard(
             .scale(if (isFocused) 1.05f else 1f)
             .clip(shape)
             .background(bgColor)
-            .border(if (isFocused) 2.dp else 1.dp, borderColor, shape)
+            .border(if (isFocused) 2.5.dp else if (isWatchingArchive || isLive) 1.8.dp else 1.dp, borderColor, shape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .clickable(onClick = onClick)
@@ -261,27 +277,58 @@ private fun EpgTimelineCard(
         ) {
             Text(
                 text = timeRange,
-                color = if (isLive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
+                color = when {
+                    isWatchingArchive -> archiveAccent
+                    isLive -> liveAccent
+                    else -> Color.White.copy(alpha = 0.85f)
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
             )
             when {
+                isWatchingArchive -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(archiveAccent.copy(alpha = 0.9f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = tr("СМОТРИТЕ"),
+                            color = Color.Black,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
                 isLive -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(liveAccent.copy(alpha = 0.9f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.LiveTv,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(11.dp)
                         )
                         Text(
-                            text = tr("В эфире"),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            text = tr("В ЭФИРЕ"),
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
                 }

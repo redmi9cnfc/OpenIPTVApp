@@ -110,6 +110,8 @@ fun SettingsScreen(
     val clockShowSeconds by viewModel.clockShowSeconds.collectAsState()
     val internetBgEnabled by viewModel.internetBgEnabled.collectAsState()
     val internetBgIntervalSec by viewModel.internetBgIntervalSec.collectAsState()
+    val internetBgDimEnabled by viewModel.internetBgDimEnabled.collectAsState()
+    val internetBgDimPercent by viewModel.internetBgDimPercent.collectAsState()
     val clockPosition by viewModel.clockPosition.collectAsState()
     val topBarPosition by viewModel.topBarPosition.collectAsState()
     val dynamicCategoryIcons by viewModel.dynamicCategoryIcons.collectAsState()
@@ -485,7 +487,9 @@ fun SettingsScreen(
     CompositionLocalProvider(
         LocalUiStyle provides uiStyle,
         LocalInternetBgEnabled provides internetBgEnabled,
-        LocalInternetBgIntervalSec provides internetBgIntervalSec
+        LocalInternetBgIntervalSec provides internetBgIntervalSec,
+        LocalInternetBgDimEnabled provides internetBgDimEnabled,
+        LocalInternetBgDimPercent provides internetBgDimPercent
     ) {
         StyledBackground(uiStyle = uiStyle) {
             Scaffold(
@@ -685,7 +689,7 @@ fun SettingsScreen(
                                             stats = listOf(
                                                 "Плейлисты" to "${playlists.count { it.enabled }}",
                                                 "EPG" to "${epgSources.count { it.enabled }}",
-                                                tr("Версия") to "6.5",
+                                                tr("Версия") to "6.6",
                                                 "Тема" to themeMode
                                             ),
                                             badgeShape = badgeShape,
@@ -1200,6 +1204,31 @@ fun SettingsScreen(
                                                                 badgeColorName = badgeColor,
                                                                 rotationEnabled = iconRotationEnabled
                                                             )
+
+                                                            ToggleItem(
+                                                                icon = Icons.Rounded.DarkMode,
+                                                                title = "Затемнять задний фон",
+                                                                subtitle = "Накладывать тёмную вуаль поверх фоновой картинки",
+                                                                checked = internetBgDimEnabled,
+                                                                onCheckedChange = { viewModel.updateSetting("internet_bg_dim_enabled", it) },
+                                                                shapeName = badgeShape,
+                                                                badgeColorName = badgeColor,
+                                                                rotationEnabled = iconRotationEnabled
+                                                            )
+
+                                                            if (internetBgDimEnabled) {
+                                                                SliderItem(
+                                                                    icon = Icons.Rounded.Brightness6,
+                                                                    title = "Степень затемнения",
+                                                                    value = internetBgDimPercent.toFloat(),
+                                                                    range = 10f..85f,
+                                                                    format = { "${it.toInt()}%" },
+                                                                    onCommit = { viewModel.updateSetting("internet_bg_dim_percent", it.toInt()) },
+                                                                    shapeName = badgeShape,
+                                                                    badgeColorName = badgeColor,
+                                                                    rotationEnabled = iconRotationEnabled
+                                                                )
+                                                            }
                                                         }
 
                                                         SliderItem(
@@ -1272,6 +1301,7 @@ fun SettingsScreen(
                                                                 "CompactList" to "Компактный",
                                                                 "SideBySide" to "Рядом",
                                                                 "LargeCards" to "Большие карточки",
+                                                                "Medium4" to tr("Небольшие (4 в ряд)"),
                                                                 "Small5" to tr("Маленькие (5 в ряд)"),
                                                                 "Tiny6" to tr("Очень маленькие (6 в ряд)")
                                                             ),
@@ -2238,7 +2268,7 @@ fun SettingsScreen(
 
                                                         ActionItem(
                                                             icon = Icons.Rounded.Info,
-                                                            title = tr("Версия {0}", "6.5"),
+                                                            title = tr("Версия {0}", "6.6"),
                                                             subtitle = "OpenIPTV • Material You 3 Expressive",
                                                             onClick = {},
                                                             shapeName = badgeShape,

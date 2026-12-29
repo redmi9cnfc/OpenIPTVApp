@@ -10,20 +10,38 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.kraftplay.openiptv.MainActivity
 import com.kraftplay.openiptv.R
+import com.kraftplay.openiptv.ui.tr
 
 class EpgReminderReceiver : BroadcastReceiver() {
 
     companion object {
         const val CHANNEL_ID = "epg_reminders_channel"
+        const val ACTION_CANCEL_REMINDER = "com.kraftplay.openiptv.ACTION_CANCEL_EPG_REMINDER"
+        const val ACTION_DISMISS_REMINDER = "com.kraftplay.openiptv.ACTION_DISMISS_EPG_REMINDER"
         const val EXTRA_PROGRAM_TITLE = "extra_program_title"
         const val EXTRA_CHANNEL_NAME = "extra_channel_name"
         const val EXTRA_CHANNEL_URL = "extra_channel_url"
+        const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val title = intent.getStringExtra(EXTRA_PROGRAM_TITLE) ?: com.kraftplay.openiptv.ui.tr("Скоро начнется передача")
+        val title = intent.getStringExtra(EXTRA_PROGRAM_TITLE) ?: tr("Скоро начнется передача")
         val channelName = intent.getStringExtra(EXTRA_CHANNEL_NAME) ?: "OpenIPTV"
         val channelUrl = intent.getStringExtra(EXTRA_CHANNEL_URL) ?: ""
+        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, (title + channelUrl).hashCode())
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        when (intent.action) {
+            ACTION_CANCEL_REMINDER -> {
+                EpgReminderManager.cancelReminder(context, title, channelUrl)
+                notificationManager.cancel(notificationId)
+                return
+            }
+            ACTION_DISMISS_REMINDER -> {
+                notificationManager.cancel(notificationId)
+                return
+            }
+        }
 
         createNotificationChannel(context)
 
@@ -34,29 +52,43 @@ class EpgReminderReceiver : BroadcastReceiver() {
 
         val pendingIntent = PendingIntent.getActivity(
             context,
-            channelUrl.hashCode(),
+            notificationId,
             mainIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dismissIntent = Intent(context, EpgReminderReceiver::class.java).apply {
+            action = ACTION_DISMISS_REMINDER
+            putExtra(EXTRA_PROGRAM_TITLE, title)
+            putExtra(EXTRA_CHANNEL_URL, channelUrl)
+            putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId + 2,
+            dismissIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(com.kraftplay.openiptv.ui.tr("Скоро начнется: {0}", title))
-            .setContentText(com.kraftplay.openiptv.ui.tr("Канал: {0}", channelName))
+            .setContentTitle(tr("Скоро начнется: {0}", title))
+            .setContentText(tr("Канал: {0}", channelName))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
+            .setOngoing(false)
             .setContentIntent(pendingIntent)
+            .addAction(0, tr("Закрыть"), dismissPendingIntent)
             .build()
 
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(title.hashCode(), notification)
+        notificationManager.notify(notificationId, notification)
     }
 
-    private fun createNotificationChannel(context: Context) {
+    internal fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = com.kraftplay.openiptv.ui.tr("Напоминания ТВ-передач")
-            val descriptionText = com.kraftplay.openiptv.ui.tr("Уведомления о начале выбранных ТВ-передач")
+            val name = tr("Напоминания ТВ-передач")
+            val descriptionText = tr("Уведомления о начале выбранных ТВ-передач")
             val importance = NotificationManager.IMPORTANCE_HIGH
             val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
                 description = descriptionText

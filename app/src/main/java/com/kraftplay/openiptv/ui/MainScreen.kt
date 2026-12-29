@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -129,6 +130,8 @@ fun MainScreen(
     val clockShowSeconds by viewModel.clockShowSeconds.collectAsState()
     val internetBgEnabled by viewModel.internetBgEnabled.collectAsState()
     val internetBgIntervalSec by viewModel.internetBgIntervalSec.collectAsState()
+    val internetBgDimEnabled by viewModel.internetBgDimEnabled.collectAsState()
+    val internetBgDimPercent by viewModel.internetBgDimPercent.collectAsState()
     val hideUrl by viewModel.hidePlaylistUrl.collectAsState()
     val playlists by viewModel.playlists.collectAsState()
     val currentPrograms by viewModel.currentPrograms.collectAsState()
@@ -159,6 +162,21 @@ fun MainScreen(
     val audioMiniPlayerState = com.kraftplay.openiptv.ui.main.rememberAudioMiniPlayerState()
     val bufferingLevel by viewModel.bufferingLevel.collectAsState()
     var focusedPreviewChannel by remember { mutableStateOf<IptvChannel?>(null) }
+
+    val openChannel: (IptvChannel) -> Unit = { channel ->
+        audioMiniPlayerState.pauseForChannel(context, bufferingLevel)
+        onChannelClick(channel)
+    }
+
+    LaunchedEffect(audioMiniPlayerEnabled, audioOnlyChannels.size, enableChannelPreview, enablePreviewAudio) {
+        if (audioMiniPlayerEnabled && audioOnlyChannels.isNotEmpty() && audioMiniPlayerState.wasPlayingBeforeChannel) {
+            if (!enableChannelPreview || !enablePreviewAudio) {
+                // Wait for PlayerScreen exit transition to settle before resuming audio playback
+                kotlinx.coroutines.delay(350)
+                audioMiniPlayerState.resumeAfterChannelIfNeeded(context, audioOnlyChannels, bufferingLevel)
+            }
+        }
+    }
 
     LaunchedEffect(enableChannelPreview, channels) {
         if (enableChannelPreview && focusedPreviewChannel == null && channels.isNotEmpty()) {
@@ -367,7 +385,8 @@ fun MainScreen(
                             com.kraftplay.openiptv.ui.main.AudioMiniPlayerTopBarChip(
                                 state = audioMiniPlayerState,
                                 audioChannels = audioOnlyChannels,
-                                bufferingLevel = bufferingLevel
+                                bufferingLevel = bufferingLevel,
+                                onOpenChannel = openChannel
                             )
                         }
                     } else {
@@ -654,7 +673,11 @@ fun MainScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             ExpressiveAmbientCanvas(enabled = ambientCanvas && !internetBgEnabled)
             if (internetBgEnabled) {
-                InternetBackgroundLayer(intervalSec = internetBgIntervalSec)
+                InternetBackgroundLayer(
+                    intervalSec = internetBgIntervalSec,
+                    dimEnabled = internetBgDimEnabled,
+                    dimPercent = internetBgDimPercent
+                )
             }
             Row(
                 modifier = Modifier
@@ -760,7 +783,8 @@ fun MainScreen(
                                 audioChannels = audioOnlyChannels,
                                 currentPrograms = currentPrograms,
                                 bufferingLevel = bufferingLevel,
-                                onToggleFavorite = { viewModel.toggleFavorite(it) }
+                                onToggleFavorite = { viewModel.toggleFavorite(it) },
+                                onOpenChannel = openChannel
                             )
                         }
                     }
@@ -884,7 +908,7 @@ fun MainScreen(
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                            onChannelClick = onChannelClick,
+                                            onChannelClick = openChannel,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                             onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -918,7 +942,7 @@ gridState = channelGridState,
                                     isLoading = isLoading,
                                     onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                    onChannelClick = onChannelClick,
+                                    onChannelClick = openChannel,
                                     onChannelLongClick = { showChannelMenu = it },
                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                     onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -969,7 +993,7 @@ gridState = channelGridState,
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                            onChannelClick = onChannelClick,
+                                            onChannelClick = openChannel,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                             onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1003,7 +1027,7 @@ gridState = channelGridState,
                                     isLoading = isLoading,
                                     onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                    onChannelClick = onChannelClick,
+                                    onChannelClick = openChannel,
                                     onChannelLongClick = { showChannelMenu = it },
                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                     onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1070,7 +1094,7 @@ gridState = channelGridState,
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                            onChannelClick = onChannelClick,
+                                            onChannelClick = openChannel,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                             onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1104,7 +1128,7 @@ gridState = channelGridState,
                                     isLoading = isLoading,
                                     onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                    onChannelClick = onChannelClick,
+                                    onChannelClick = openChannel,
                                     onChannelLongClick = { showChannelMenu = it },
                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                     onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1171,7 +1195,7 @@ gridState = channelGridState,
                                                     isLoading = isLoading,
                                                     onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                                    onChannelClick = onChannelClick,
+                                                    onChannelClick = openChannel,
                                                     onChannelLongClick = { showChannelMenu = it },
                                                     onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                                     onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1205,7 +1229,7 @@ gridState = channelGridState,
                                             isLoading = isLoading,
                                             onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                            onChannelClick = onChannelClick,
+                                            onChannelClick = openChannel,
                                             onChannelLongClick = { showChannelMenu = it },
                                             onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                             onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1321,7 +1345,7 @@ gridState = channelGridState,
                                                 isLoading = isLoading,
                                                 onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                                onChannelClick = onChannelClick,
+                                                onChannelClick = openChannel,
                                                 onChannelLongClick = { showChannelMenu = it },
                                                 onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                                 onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1355,7 +1379,7 @@ gridState = channelGridState,
                                         isLoading = isLoading,
                                         onChannelFocused = { focusedPreviewChannel = it },
 gridState = channelGridState,
-                                        onChannelClick = onChannelClick,
+                                        onChannelClick = openChannel,
                                         onChannelLongClick = { showChannelMenu = it },
                                         onPasswordPrompt = { showPasswordDialog = Triple(it, "play", "") },
                                         onUpdateLastChannel = { viewModel.updateSetting("last_channel_url", it) }
@@ -1495,7 +1519,7 @@ gridState = channelGridState,
                                             if (archiveUrl != null) {
                                                 TextButton(onClick = {
                                                     showEpgSearchDialog = false
-                                                    onChannelClick(matchedChannel.copy(url = archiveUrl, name = "${matchedChannel.name} — ${program.title}"))
+                                                    openChannel(matchedChannel.copy(url = archiveUrl, name = "${matchedChannel.name} — ${program.title}"))
                                                 }) { Text("Archive") }
                                             }
                                         }
@@ -1534,14 +1558,19 @@ gridState = channelGridState,
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Transparent)
-                    .clickable { showChannelMenu = null },
+                    .background(Color.Black.copy(alpha = 0.50f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showChannelMenu = null }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
                     shape = RoundedCornerShape(if (isGlass) 24.dp else 28.dp),
-                    color = if (isGlass) Color(0xFF141923).copy(alpha = 0.90f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                    color = if (isGlass) Color(0xFF141923).copy(alpha = 0.88f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                     tonalElevation = if (isGlass) 0.dp else 8.dp,
+                    border = if (isGlass) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .width(340.dp)
                         .padding(16.dp)
@@ -1692,7 +1721,7 @@ gridState = channelGridState,
                     }
                     "play" -> {
                         if (tempPassword1 == channelSavedPass) {
-                            onChannelClick(channel)
+                            openChannel(channel)
                             viewModel.updateSetting("last_channel_url", channel.url)
                             showPasswordDialog = null
                             tempPassword1 = ""
@@ -1778,67 +1807,57 @@ gridState = channelGridState,
         if (showEpgSchedule != null) {
             val channel = showEpgSchedule!!
             val schedule by viewModel.getChannelSchedule(channel.url).collectAsState(emptyList())
-            val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+            val chCatchup = channel.catchup?.trim()?.lowercase(Locale.ROOT)
+            val hasChannelCatchup = chCatchup != "none" && chCatchup != "0" && chCatchup != "false" && (
+                !channel.catchupSource.isNullOrBlank() ||
+                    !channel.catchup.isNullOrBlank() ||
+                    (channel.catchupDays != null && channel.catchupDays > 0) ||
+                    channel.url.contains("timeshift", ignoreCase = true) ||
+                    channel.url.contains("catchup", ignoreCase = true) ||
+                    channel.url.contains("archive", ignoreCase = true)
+                )
 
-            InPageDialog(
-                onDismissRequest = { showEpgSchedule = null },
-                title = { Text("${tr("Программа:")} ${channel.name}") },
-                text = {
-                    if (schedule.isEmpty()) {
-                        Text(stringResource(R.string.no_program_info))
-                    } else {
-                        LazyColumn(modifier = Modifier.height(400.dp)) {
-                            items(schedule) { program ->
-                                Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(timeFormat.format(program.start), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(program.title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false))
-                                        Spacer(Modifier.weight(1f))
-                                        if (program.endTime <= System.currentTimeMillis()) {
-                                            val archiveUrl = CatchupUrlBuilder.build(
-                                                liveUrl = channel.url,
-                                                sourceTemplate = channel.catchupSource,
-                                                mode = if (catchupMode == "Auto") (channel.catchup ?: "Auto") else catchupMode,
-                                                startTimeMs = program.startTime,
-                                                endTimeMs = program.endTime
-                                            )
-                                            if (archiveUrl != null) {
-                                                TextButton(onClick = {
-                                                    showEpgSchedule = null
-                                                    onChannelClick(channel.copy(url = archiveUrl, name = "${channel.name} — ${program.title}"))
-                                                }) { Text(tr("Архив")) }
-                                            }
-                                        }
-                                        IconButton(onClick = {
-                                            EpgReminderManager.scheduleReminder(
-                                                context = context,
-                                                programTitle = program.title,
-                                                channelName = channel.name,
-                                                channelUrl = channel.url,
-                                                startTimeMs = program.startTime
-                                            )
-                                            Toast.makeText(context, context.getString(R.string.reminder_set), Toast.LENGTH_SHORT).show()
-                                        }) {
-                                            Icon(Icons.Default.NotificationsActive, stringResource(R.string.set_reminder))
-                                        }
-                                    }
-                                    if (!program.description.isNullOrBlank()) {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = program.description,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 4,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
+            com.kraftplay.openiptv.ui.components.EpgScheduleDialog(
+                channel = channel,
+                programs = schedule,
+                hasCatchup = hasChannelCatchup,
+                isCurrentChannelLive = false,
+                onDismiss = { showEpgSchedule = null },
+                onWatchLive = {
+                    showEpgSchedule = null
+                    openChannel(channel)
+                },
+                onPlayArchive = { program ->
+                    val effectiveMode = if (catchupMode.equals("Auto", true)) {
+                        channel.catchup?.takeIf { value -> value.isNotBlank() && !value.equals("none", true) && !value.equals("0", true) }
+                            ?: if (!channel.catchupSource.isNullOrBlank()) "Default" else "Flussonic"
+                    } else catchupMode
+                    val archiveUrl = CatchupUrlBuilder.build(
+                        liveUrl = channel.url,
+                        sourceTemplate = channel.catchupSource,
+                        mode = effectiveMode,
+                        startTimeMs = program.startTime,
+                        endTimeMs = program.endTime
+                    ) ?: CatchupUrlBuilder.buildRelative(
+                        liveUrl = channel.url,
+                        mode = effectiveMode,
+                        secondsBack = ((System.currentTimeMillis() - program.startTime) / 1000L).coerceAtLeast(10L)
+                    )
+                    if (archiveUrl != null) {
+                        showEpgSchedule = null
+                        openChannel(channel.copy(url = archiveUrl, name = "${channel.name} — ${program.title}"))
                     }
                 },
-                confirmButton = { TextButton(onClick = { showEpgSchedule = null }) { Text(stringResource(R.string.close)) } }
+                onSetReminder = { program ->
+                    EpgReminderManager.scheduleReminder(
+                        context = context,
+                        programTitle = program.title,
+                        channelName = channel.name,
+                        channelUrl = channel.url,
+                        startTimeMs = program.startTime
+                    )
+                    Toast.makeText(context, tr("Напоминание установлено"), Toast.LENGTH_SHORT).show()
+                }
             )
         }
 
@@ -1932,14 +1951,19 @@ gridState = channelGridState,
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Transparent)
-                    .clickable { showFolderMenu = null },
+                    .background(Color.Black.copy(alpha = 0.50f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showFolderMenu = null }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
                     shape = RoundedCornerShape(if (isGlass) 24.dp else 28.dp),
-                    color = if (isGlass) Color(0xFF141923).copy(alpha = 0.90f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                    color = if (isGlass) Color(0xFF141923).copy(alpha = 0.88f) else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                     tonalElevation = if (isGlass) 0.dp else 8.dp,
+                    border = if (isGlass) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .width(340.dp)
                         .padding(16.dp)
@@ -1966,6 +1990,12 @@ gridState = channelGridState,
                             }
                         }
                 ) {
+                    val menuFocusRequester = remember { FocusRequester() }
+                    LaunchedEffect(folderName) {
+                        delay(100)
+                        runCatching { menuFocusRequester.requestFocus() }
+                    }
+
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -2003,6 +2033,7 @@ gridState = channelGridState,
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
                         TvMenuItem(
+                            modifier = Modifier.focusRequester(menuFocusRequester),
                             onClick = {
                                 showMoveFolderDialog = folderName
                                 showFolderMenu = null

@@ -99,6 +99,8 @@ internal fun ExpressivePlayerIconButton(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (isFocused) 1.15f else 1f, spring(dampingRatio = 0.75f, stiffness = 1100f), label = "btnScale")
     val cs = MaterialTheme.colorScheme
+    val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
 
     IconButton(
         onClick = onClick,
@@ -106,19 +108,41 @@ internal fun ExpressivePlayerIconButton(
         modifier = Modifier
             .scale(scale)
             .onFocusChanged { isFocused = it.isFocused }
-            .clip(CircleShape)
-            .background(
-                if (active) cs.primary
-                else if (isFocused) cs.primaryContainer
-                else cs.surfaceContainerHigh.copy(alpha = 0.85f)
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(
+                        shape = CircleShape,
+                        glassType = glassType,
+                        cornerRadiusDp = 24.dp,
+                        isFocused = isFocused,
+                        focusColor = cs.primary
+                    )
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (active) cs.primary
+                            else if (isFocused) cs.primaryContainer
+                            else cs.surfaceContainerHigh.copy(alpha = 0.85f)
+                        )
+                }
+            )
+            .then(
+                if (isGlass && active) Modifier.background(cs.primary.copy(alpha = 0.38f), CircleShape)
+                else if (isGlass && isFocused) Modifier.background(cs.primaryContainer.copy(alpha = 0.32f), CircleShape)
+                else Modifier
             )
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) cs.onPrimary
-            else if (isFocused) cs.onPrimaryContainer
-            else cs.onSurface
+            tint = when {
+                isGlass && active -> Color.White
+                isGlass -> Color.White.copy(alpha = if (enabled) 0.95f else 0.4f)
+                active -> cs.onPrimary
+                isFocused -> cs.onPrimaryContainer
+                else -> cs.onSurface
+            }
         )
     }
 }
@@ -140,6 +164,44 @@ internal fun ExpressivePlaybackButton(
         label = "playBtnScale"
     )
     val cs = MaterialTheme.colorScheme
+    val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
+
+    if (isGlass) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .scale(scale)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .onFocusChanged { isFocused = it.isFocused }
+                .liquidGlass(
+                    shape = CircleShape,
+                    glassType = glassType,
+                    cornerRadiusDp = size / 2,
+                    isFocused = isFocused,
+                    focusColor = cs.primary
+                )
+                .then(
+                    if (accent) Modifier.background(cs.primary.copy(alpha = if (isFocused) 0.48f else 0.34f), CircleShape)
+                    else if (isFocused) Modifier.background(cs.primaryContainer.copy(alpha = 0.30f), CircleShape)
+                    else Modifier
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = androidx.compose.foundation.LocalIndication.current,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(size * if (accent) 0.44f else 0.46f)
+            )
+        }
+        return
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "playbackBtnAnim")
     val continuousRotation by if (rotationEnabled) {
@@ -272,12 +334,25 @@ internal fun ExpressiveRecentChannelCard(
     var isFocused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (isFocused) 1.1f else 1f, spring(dampingRatio = 0.75f, stiffness = 1100f), label = "recentScale")
     val cs = MaterialTheme.colorScheme
+    val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
 
     Surface(
         shape = CircleShape,
-        color = if (isFocused) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.85f),
+        color = if (isGlass) Color.Transparent else if (isFocused) cs.primaryContainer else cs.surfaceContainerHigh.copy(alpha = 0.85f),
         modifier = Modifier
             .scale(scale)
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(
+                        shape = CircleShape,
+                        glassType = glassType,
+                        cornerRadiusDp = 24.dp,
+                        isFocused = isFocused,
+                        focusColor = cs.primary
+                    )
+                } else Modifier
+            )
             .onFocusChanged { isFocused = it.isFocused }
             .clickable { onClick() }
     ) {
