@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Network Security Configuration for OpenIPTV.
+  Cleartext HTTP is permitted in base-config specifically because arbitrary user-supplied
+  IPTV streams, M3U playlists, Xtream servers, and LAN Wi-Fi transfers often operate over HTTP.
+  Enforce HTTPS explicitly for trusted app infrastructure domains below.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+        <domain includeSubdomains="true">github.io</domain>
+        <domain includeSubdomains="true">epg.it999.ru</domain>
+        <domain includeSubdomains="true">youtube.com</domain>
+        <domain includeSubdomains="true">rutube.ru</domain>
+    </domain-config>
+</network-security-config>
