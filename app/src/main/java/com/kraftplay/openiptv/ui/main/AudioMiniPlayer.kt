@@ -522,6 +522,149 @@ fun AudioMiniPlayerTopBarChip(
 }
 
 /**
+ * Compact vertical audio mini-player chip docked neatly inside the Left/Right side control bar.
+ */
+@Composable
+fun AudioMiniPlayerSideBarChip(
+    state: AudioMiniPlayerState,
+    audioChannels: List<IptvChannel>,
+    bufferingLevel: String = "Standard",
+    onOpenChannel: (IptvChannel) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val currentChannel = state.currentChannel(audioChannels) ?: return
+    val context = LocalContext.current
+    val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
+    val chipShape = RoundedCornerShape(14.dp)
+
+    val artUrl = "https://picsum.photos/seed/${state.artSeed}/120/120"
+    val artRequest = remember(artUrl) {
+        ImageRequest.Builder(context)
+            .data(artUrl)
+            .crossfade(true)
+            .build()
+    }
+
+    Surface(
+        shape = chipShape,
+        color = if (isGlass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 2.dp)
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlass(shape = chipShape, glassType = glassType, cornerRadiusDp = 14.dp)
+                } else {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        shape = chipShape
+                    )
+                }
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                    .clickable { state.refreshCover() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Radio,
+                    contentDescription = currentChannel.name,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                AsyncImage(
+                    model = artRequest,
+                    contentDescription = currentChannel.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (state.isPlaying) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.32f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MiniEqualizerBars(
+                            color = Color.White,
+                            modifier = Modifier.size(width = 12.dp, height = 10.dp)
+                        )
+                    }
+                }
+            }
+
+            MiniPlayerIconButton(
+                icon = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (state.isPlaying) tr("Пауза") else tr("Воспроизвести"),
+                tint = MaterialTheme.colorScheme.primary,
+                highlighted = true,
+                sizeDp = 26,
+                iconSizeDp = 15,
+                onClick = { state.togglePlayPause(context, audioChannels, bufferingLevel) }
+            )
+            MiniPlayerIconButton(
+                icon = Icons.Rounded.SkipPrevious,
+                contentDescription = tr("Назад"),
+                sizeDp = 24,
+                iconSizeDp = 14,
+                onClick = { state.prevChannel(context, audioChannels, bufferingLevel) }
+            )
+            MiniPlayerIconButton(
+                icon = Icons.Rounded.SkipNext,
+                contentDescription = tr("Вперёд"),
+                sizeDp = 24,
+                iconSizeDp = 14,
+                onClick = { state.nextChannel(context, audioChannels, bufferingLevel) }
+            )
+            MiniPlayerIconButton(
+                icon = Icons.Rounded.Stop,
+                contentDescription = tr("Остановить"),
+                sizeDp = 24,
+                iconSizeDp = 14,
+                onClick = { state.stopPlayback(context, bufferingLevel) }
+            )
+            MiniPlayerIconButton(
+                icon = Icons.Rounded.List,
+                contentDescription = tr("Все аудио-каналы"),
+                tint = MaterialTheme.colorScheme.primary,
+                sizeDp = 24,
+                iconSizeDp = 14,
+                onClick = { state.showAllDialog = true }
+            )
+            MiniPlayerIconButton(
+                icon = Icons.Rounded.Fullscreen,
+                contentDescription = tr("Полный экран"),
+                tint = MaterialTheme.colorScheme.primary,
+                sizeDp = 24,
+                iconSizeDp = 14,
+                onClick = { onOpenChannel(currentChannel) }
+            )
+            MiniPlayerIconButton(
+                icon = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = tr("Вынести вниз"),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                sizeDp = 24,
+                iconSizeDp = 14,
+                onClick = { state.isDockedInTopBar = false }
+            )
+        }
+    }
+}
+
+/**
  * Full-width audio mini-player shown below the top bar (above folders/categories)
  * when popped down. Automatically adapts to a clean 2-row layout in portrait mode.
  */

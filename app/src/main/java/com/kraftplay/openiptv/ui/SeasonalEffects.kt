@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -21,6 +22,24 @@ import kotlin.math.sin
 @Composable
 fun SeasonalEffects(themeMode: String) {
     if (themeMode != "Halloween" && themeMode != "Winter") return
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var isStarted by androidx.compose.runtime.remember(lifecycleOwner) {
+        androidx.compose.runtime.mutableStateOf(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        )
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> isStarted = true
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> isStarted = false
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (!isStarted) return
     val transition = rememberInfiniteTransition(label = "seasonal-effects")
     val progress by transition.animateFloat(
         initialValue = 0f,

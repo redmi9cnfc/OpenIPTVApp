@@ -217,12 +217,16 @@ fun ChannelPreviewSidePanel(
     bufferingLevel: String = "Standard",
     isAudioEnabled: Boolean = false,
     onToggleAudio: () -> Unit = {},
+    cardCornerRadius: Int = 20,
+    epgProgressStyle: String = "Wavy",
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val isGlass = LocalUiStyle.current == "LiquidGlass"
     val glassType = LocalLiquidGlassType.current
-    val panelShape = RoundedCornerShape(if (isGlass) 24.dp else 20.dp)
+    val panelRadius = cardCornerRadius.coerceAtLeast(0).dp
+    val videoRadius = (cardCornerRadius - 4).coerceAtLeast(0).dp
+    val panelShape = RoundedCornerShape(panelRadius)
     var debouncedChannel by remember { mutableStateOf<IptvChannel?>(null) }
 
     LaunchedEffect(channel.url) {
@@ -239,7 +243,7 @@ fun ChannelPreviewSidePanel(
                     Modifier.liquidGlass(
                         shape = panelShape,
                         glassType = glassType,
-                        cornerRadiusDp = 24.dp
+                        cornerRadiusDp = panelRadius
                     )
                 } else Modifier
             ),
@@ -304,7 +308,7 @@ fun ChannelPreviewSidePanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(videoRadius))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center
             ) {
@@ -322,8 +326,22 @@ fun ChannelPreviewSidePanel(
                     }
                 }
 
-                DisposableEffect(previewPlayer) {
+                val previewLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                DisposableEffect(previewPlayer, previewLifecycleOwner) {
+                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        when (event) {
+                            androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                                runCatching { previewPlayer.pause() }
+                            }
+                            androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                                runCatching { previewPlayer.play() }
+                            }
+                            else -> {}
+                        }
+                    }
+                    previewLifecycleOwner.lifecycle.addObserver(observer)
                     onDispose {
+                        previewLifecycleOwner.lifecycle.removeObserver(observer)
                         runCatching { previewPlayer.release() }
                         audioMiniPlayerState.resumeAfterPreviewAudio(context, bufferingLevel)
                     }
@@ -489,9 +507,7 @@ fun ChannelPreviewSidePanel(
             LaunchedEffect(
                 channel.url,
                 currentProgram?.title,
-                currentProgram?.description,
-                nextProgram?.title,
-                nextProgram?.description
+                currentProgram?.description
             ) {
                 previewScrollState.scrollTo(0)
                 while (true) {
@@ -516,14 +532,12 @@ fun ChannelPreviewSidePanel(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(previewScrollState),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (currentProgram != null) {
+            // Fixed "Live now" header + progress bar (does not scroll with description)
+            if (currentProgram != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
                     Text(
                         text = tr("В эфире:"),
                         style = MaterialTheme.typography.labelSmall,
@@ -560,14 +574,25 @@ fun ChannelPreviewSidePanel(
                         )
                     }
 
-                    LinearProgressIndicator(
-                        progress = { progress },
+                    EpgProgressBar(
+                        progress = progress.coerceIn(0f, 1f),
+                        style = epgProgressStyle,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(CircleShape)
+                            .height(6.dp)
+                            .padding(vertical = 1.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
+                }
 
+                // Only the description scrolls
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(previewScrollState)
+                ) {
                     if (!currentProgram.description.isNullOrBlank()) {
                         Text(
                             text = currentProgram.description,
@@ -575,33 +600,45 @@ fun ChannelPreviewSidePanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                } else {
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
                     Text(
                         text = tr("Нет данных телепрограммы"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
 
-                if (nextProgram != null) {
-                    Spacer(Modifier.height(4.dp))
+            // Fixed "Next" section at the bottom (does not scroll away with description)
+            if (nextProgram != null) {
+                HorizontalDivider(
+                    color = if (isGlass) Color.White.copy(alpha = 0.14f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = "${tr("Далее:")} ${nextProgram.title}",
+                        text = tr("Далее:"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = nextProgram.title,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.secondary,
+                        color = if (isGlass) Color.White.copy(alpha = 0.92f) else MaterialTheme.colorScheme.onSurface,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (!nextProgram.description.isNullOrBlank()) {
-                        Text(
-                            text = nextProgram.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
             }
         }

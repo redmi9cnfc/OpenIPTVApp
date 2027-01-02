@@ -168,6 +168,16 @@ fun SettingsScreen(
     val playerGlassTint by viewModel.playerGlassTint.collectAsState()
     val cardBadgeStyle by viewModel.cardBadgeStyle.collectAsState()
     val iconRotationEnabled by viewModel.iconRotationEnabled.collectAsState()
+    val showPlayerTracksButton by viewModel.showPlayerTracksButton.collectAsState()
+    val showPlayerSpeedButton by viewModel.showPlayerSpeedButton.collectAsState()
+    val showPlayerPipButton by viewModel.showPlayerPipButton.collectAsState()
+    val showPlayerAspectButton by viewModel.showPlayerAspectButton.collectAsState()
+    val showPlayerPinButton by viewModel.showPlayerPinButton.collectAsState()
+    val showPlayerFavoriteButton by viewModel.showPlayerFavoriteButton.collectAsState()
+    val showPlayerPrevNextButtons by viewModel.showPlayerPrevNextButtons.collectAsState()
+    val showPlayerArchiveButton by viewModel.showPlayerArchiveButton.collectAsState()
+    val showPlayerBackButton by viewModel.showPlayerBackButton.collectAsState()
+    val showPlayerRecentChannels by viewModel.showPlayerRecentChannels.collectAsState()
 
     val wheelNextAction by viewModel.wheelNextAction.collectAsState()
     val wheelPrevAction by viewModel.wheelPrevAction.collectAsState()
@@ -581,6 +591,16 @@ fun SettingsScreen(
                                         SearchSettingItem("Автозапуск последнего канала", "Включать эфир при входе в приложение", "Плеер", SettingsPage.PLAYER, "autostart last channel автозапуск"),
                                         SearchSettingItem("Принудительный ландшафт", "Фиксирует альбомный режим в плеере", "Плеер", SettingsPage.PLAYER, "landscape orientation альбомный поворот"),
                                         SearchSettingItem("Фоновое воспроизведение", "Продолжать воспроизведение при сворачивании (PiP)", "Плеер", SettingsPage.PLAYER, "background pip картинка в картинке фон"),
+                                        SearchSettingItem("Кнопка аудиодорожек и субтитров", "Показывать кнопки аудиодорожек и субтитров в плеере", "Плеер", SettingsPage.PLAYER, "audio tracks subtitles аудиодорожки субтитры кнопки плеер"),
+                                        SearchSettingItem("Кнопка скорости", "Показывать кнопку выбора скорости воспроизведения", "Плеер", SettingsPage.PLAYER, "speed скорость кнопки плеер"),
+                                        SearchSettingItem("Кнопка «В окне» (PiP)", "Показывать кнопку режима картинка-в-картинке", "Плеер", SettingsPage.PLAYER, "pip window окне картинка кнопки плеер"),
+                                        SearchSettingItem("Кнопка изменения картинки", "Показывать кнопку смены соотношения сторон", "Плеер", SettingsPage.PLAYER, "aspect ratio resize картинка соотношение кнопки плеер"),
+                                        SearchSettingItem("Кнопка «Закрепить»", "Показывать кнопку закрепления канала", "Плеер", SettingsPage.PLAYER, "pin закрепить кнопки плеер"),
+                                        SearchSettingItem("Кнопка «Избранное»", "Показывать кнопку лайка / избранного", "Плеер", SettingsPage.PLAYER, "favorite like лайк избранное кнопки плеер"),
+                                        SearchSettingItem("Кнопки пред./след. канал", "Показывать кнопки переключения на предыдущий и следующий канал", "Плеер", SettingsPage.PLAYER, "previous next предыдущий следующий канал кнопки плеер"),
+                                        SearchSettingItem("Кнопка «Архив передач»", "Показывать кнопку открытия архива и программы передач", "Плеер", SettingsPage.PLAYER, "archive epg архив передач кнопки плеер"),
+                                        SearchSettingItem("Кнопка «Назад»", "Показывать кнопку возврата из плеера", "Плеер", SettingsPage.PLAYER, "back назад кнопки плеер"),
+                                        SearchSettingItem("Недавние каналы сверху", "Показывать ленту ранее просмотренных каналов вверху плеера", "Плеер", SettingsPage.PLAYER, "recent history предыдущие каналы сверху плеер"),
 
                                         // Авто
                                         SearchSettingItem("Автозапуск в авто", "Автоматически включать последний канал при подключении к авто", "Авто", SettingsPage.WHEEL, "android auto car autostart авто"),
@@ -689,7 +709,7 @@ fun SettingsScreen(
                                             stats = listOf(
                                                 "Плейлисты" to "${playlists.count { it.enabled }}",
                                                 "EPG" to "${epgSources.count { it.enabled }}",
-                                                tr("Версия") to "6.6",
+                                                tr("Версия") to "6.7",
                                                 "Тема" to themeMode
                                             ),
                                             badgeShape = badgeShape,
@@ -1643,6 +1663,120 @@ fun SettingsScreen(
                                                         )
                                                     }
                                                 }
+
+                                                item {
+                                                    SettingsSection(title = "Кнопки и элементы в плеере") {
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.Audiotrack,
+                                                            title = "Кнопка аудиодорожек и субтитров",
+                                                            subtitle = "Показывать кнопки аудиодорожек и субтитров в плеере",
+                                                            checked = showPlayerTracksButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_tracks_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.Speed,
+                                                            title = "Кнопка скорости",
+                                                            subtitle = "Показывать кнопку выбора скорости воспроизведения",
+                                                            checked = showPlayerSpeedButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_speed_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.PictureInPictureAlt,
+                                                            title = "Кнопка «В окне» (PiP)",
+                                                            subtitle = "Показывать кнопку режима картинка-в-картинке",
+                                                            checked = showPlayerPipButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_pip_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.AspectRatio,
+                                                            title = "Кнопка изменения картинки",
+                                                            subtitle = "Показывать кнопку смены соотношения сторон",
+                                                            checked = showPlayerAspectButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_aspect_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.PushPin,
+                                                            title = "Кнопка «Закрепить»",
+                                                            subtitle = "Показывать кнопку закрепления канала",
+                                                            checked = showPlayerPinButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_pin_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.Favorite,
+                                                            title = "Кнопка «Избранное»",
+                                                            subtitle = "Показывать кнопку лайка / избранного",
+                                                            checked = showPlayerFavoriteButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_favorite_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.SkipNext,
+                                                            title = "Кнопки пред./след. канал",
+                                                            subtitle = "Показывать кнопки переключения на предыдущий и следующий канал",
+                                                            checked = showPlayerPrevNextButtons,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_prev_next_buttons", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.History,
+                                                            title = "Кнопка «Архив передач»",
+                                                            subtitle = "Показывать кнопку открытия архива и программы передач",
+                                                            checked = showPlayerArchiveButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_archive_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                                            title = "Кнопка «Назад»",
+                                                            subtitle = "Показывать кнопку возврата из плеера",
+                                                            checked = showPlayerBackButton,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_back_button", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+
+                                                        ToggleItem(
+                                                            icon = Icons.Rounded.RecentActors,
+                                                            title = "Недавние каналы сверху",
+                                                            subtitle = "Показывать ленту ранее просмотренных каналов вверху плеера",
+                                                            checked = showPlayerRecentChannels,
+                                                            onCheckedChange = { viewModel.updateSetting("show_player_recent_channels", it) },
+                                                            shapeName = badgeShape,
+                                                            badgeColorName = badgeColor,
+                                                            rotationEnabled = iconRotationEnabled
+                                                        )
+                                                    }
+                                                }
                                             }
 
                                             SettingsPage.WHEEL -> {
@@ -2268,7 +2402,7 @@ fun SettingsScreen(
 
                                                         ActionItem(
                                                             icon = Icons.Rounded.Info,
-                                                            title = tr("Версия {0}", "6.6"),
+                                                            title = tr("Версия {0}", "6.7"),
                                                             subtitle = "OpenIPTV • Material You 3 Expressive",
                                                             onClick = {},
                                                             shapeName = badgeShape,

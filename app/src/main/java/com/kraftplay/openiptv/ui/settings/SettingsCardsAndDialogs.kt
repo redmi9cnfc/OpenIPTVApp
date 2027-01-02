@@ -47,6 +47,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.sp
 import com.kraftplay.openiptv.R
 import com.kraftplay.openiptv.lsposed.LSPosedStatus
@@ -79,11 +81,26 @@ fun PlaylistCard(
     badgeColor: String = "Purple",
     iconRotationEnabled: Boolean = false
 ) {
-    GroupItem(onClick = onSelect) {
+    var isCardActionFocused by remember { mutableStateOf(false) }
+    var isRefreshFocused by remember { mutableStateOf(false) }
+    var isSettingsFocused by remember { mutableStateOf(false) }
+    var isDeleteFocused by remember { mutableStateOf(false) }
+
+    GroupItem(onClick = null) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(88.dp)
+                .onFocusChanged { isCardActionFocused = it.hasFocus }
+                .then(
+                    if (isCardActionFocused) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                    } else Modifier
+                )
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -96,7 +113,13 @@ fun PlaylistCard(
                 rotationEnabled = iconRotationEnabled
             )
             Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .focusProperties { canFocus = false }
+                    .clickable(onClick = onSelect),
+                verticalArrangement = Arrangement.Center
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = name,
@@ -135,14 +158,50 @@ fun PlaylistCard(
                 }
             }
             if (onRefresh != null) {
-                IconButton(onClick = onRefresh) {
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier
+                        .onFocusChanged { isRefreshFocused = it.isFocused }
+                        .then(
+                            if (isRefreshFocused) {
+                                Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                                    .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                            } else Modifier
+                        )
+                ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = tr("Обновить"), tint = MaterialTheme.colorScheme.primary)
                 }
             }
-            IconButton(onClick = onSettings) {
+            IconButton(
+                onClick = onSettings,
+                modifier = Modifier
+                    .onFocusChanged { isSettingsFocused = it.isFocused }
+                    .then(
+                        if (isSettingsFocused) {
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                                .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                        } else Modifier
+                    )
+            ) {
                 Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
-            IconButton(onClick = onDelete) {
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .onFocusChanged { isDeleteFocused = it.isFocused }
+                    .then(
+                        if (isDeleteFocused) {
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.error.copy(alpha = 0.22f))
+                                .border(2.dp, MaterialTheme.colorScheme.error, RoundedCornerShape(12.dp))
+                        } else Modifier
+                    )
+            ) {
                 Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
             }
         }

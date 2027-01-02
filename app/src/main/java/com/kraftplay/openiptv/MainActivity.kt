@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private var isPlayingVideo = false
     private var fullScreenEnabledForWindow = true
     private var forceLandscapeEnabled = false
+    private var backgroundPlaybackEnabled = false
 
     private fun applyAppOrientation() {
         val target = if (isPlayingVideo && forceLandscapeEnabled) {
@@ -125,6 +126,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        if (isFinishing || (!backgroundPlaybackEnabled && !inPip)) {
+            com.kraftplay.openiptv.service.SharedPlayerManager.stopPlayback()
+        }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            com.kraftplay.openiptv.service.SharedPlayerManager.stopPlayback()
+        }
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -133,9 +149,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: MainViewModel = viewModel()
             val fullScreenEnabled by viewModel.fullScreenByDefault.collectAsState()
+            val backgroundPlayback by viewModel.backgroundPlayback.collectAsState()
 
             SideEffect {
                 fullScreenEnabledForWindow = fullScreenEnabled
+                backgroundPlaybackEnabled = backgroundPlayback
                 applyAppSystemBars()
             }
 
@@ -145,7 +163,10 @@ class MainActivity : ComponentActivity() {
                 resultRegistryOwner = this@MainActivity,
                 onPlayingStateChanged = { setPlayingVideoState(it) },
                 onTriggerPip = { triggerPipMode() },
-                onExitApp = { finish() }
+                onExitApp = {
+                    com.kraftplay.openiptv.service.SharedPlayerManager.stopPlayback()
+                    finish()
+                }
             )
         }
     }

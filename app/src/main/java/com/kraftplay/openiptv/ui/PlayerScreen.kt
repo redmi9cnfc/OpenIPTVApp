@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -133,6 +134,16 @@ fun PlayerScreen(
     val epgProgressStyle by viewModel.epgProgressStyle.collectAsState()
     val badgeShape by viewModel.badgeShape.collectAsState()
     val iconRotationEnabled by viewModel.iconRotationEnabled.collectAsState()
+    val showPlayerTracksButton by viewModel.showPlayerTracksButton.collectAsState()
+    val showPlayerSpeedButton by viewModel.showPlayerSpeedButton.collectAsState()
+    val showPlayerPipButton by viewModel.showPlayerPipButton.collectAsState()
+    val showPlayerAspectButton by viewModel.showPlayerAspectButton.collectAsState()
+    val showPlayerPinButton by viewModel.showPlayerPinButton.collectAsState()
+    val showPlayerFavoriteButton by viewModel.showPlayerFavoriteButton.collectAsState()
+    val showPlayerPrevNextButtons by viewModel.showPlayerPrevNextButtons.collectAsState()
+    val showPlayerArchiveButton by viewModel.showPlayerArchiveButton.collectAsState()
+    val showPlayerBackButton by viewModel.showPlayerBackButton.collectAsState()
+    val showPlayerRecentChannels by viewModel.showPlayerRecentChannels.collectAsState()
 
     val wheelNextAction by viewModel.wheelNextAction.collectAsState()
     val wheelPrevAction by viewModel.wheelPrevAction.collectAsState()
@@ -252,8 +263,8 @@ fun PlayerScreen(
     var hasVideoTrack by remember { mutableStateOf(true) }
     var hasAudioTrack by remember { mutableStateOf(false) }
     var hasSubtitleTrack by remember { mutableStateOf(false) }
-    LaunchedEffect(exoPlayer, isArchivePlayback, archiveStartTimeMs, archiveEndTimeMs, archiveStreamStartMs) {
-        while (true) {
+    LaunchedEffect(exoPlayer, isArchivePlayback, archiveStartTimeMs, archiveEndTimeMs, archiveStreamStartMs, showInfoPanel) {
+        val updatePosition = {
             val now = System.currentTimeMillis()
             val progStart = archiveStartTimeMs
             val progEnd = archiveEndTimeMs
@@ -282,7 +293,12 @@ fun PlayerScreen(
                 archiveDurationMs = dur
                 isFiniteVodSeekable = !exoPlayer.isCurrentMediaItemLive && dur > 0L
             }
+        }
+        updatePosition()
+        if (!showInfoPanel) return@LaunchedEffect
+        while (true) {
             delay(500)
+            updatePosition()
         }
     }
     var isPlaying by remember { mutableStateOf(false) }
@@ -634,9 +650,9 @@ fun PlayerScreen(
         playbackError = null
     }
 
-    LaunchedEffect(showInfoPanel, autoHideTimeout, lastInteractionTime, showTracksDialog, showSpeedDialog, showPasswordDialog, showTvEpgOverlay, showTvChannelsOverlay) {
+    LaunchedEffect(showInfoPanel, autoHideTimeout, lastInteractionTime, showTracksDialog, showSpeedDialog, showArchiveDialog, showPasswordDialog, showTvEpgOverlay, showTvChannelsOverlay) {
         if (showInfoPanel && !showTvEpgOverlay && !showTvChannelsOverlay) {
-            if (showTracksDialog || showSpeedDialog || showPasswordDialog != null) {
+            if (showTracksDialog || showSpeedDialog || showArchiveDialog || showPasswordDialog != null) {
                 return@LaunchedEffect
             }
             if (autoHideTimeout > 0) {
@@ -647,12 +663,15 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(clockShowSeconds) {
+    LaunchedEffect(clockShowSeconds, showInfoPanel) {
+        if (!showInfoPanel) return@LaunchedEffect
         val pattern = if (clockShowSeconds) "HH:mm:ss" else "HH:mm"
-        while(true) {
-            currentTime = SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
+        val formatter = SimpleDateFormat(pattern, Locale.getDefault())
+        while (true) {
+            val now = System.currentTimeMillis()
+            currentTime = formatter.format(Date(now))
             exoPlayer.videoFormat?.let { bitRate = "${(it.bitrate / 1024)} kbps" }
-            delay(1000)
+            delay(if (clockShowSeconds) 1000L else (60_000L - (now % 60_000L)).coerceAtLeast(1000L))
         }
     }
 
@@ -705,10 +724,17 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(showInfoPanel) {
-        if (!showInfoPanel) {
+    val isPlayerOverlayOpen = showArchiveDialog || showTvEpgOverlay || showTvChannelsOverlay ||
+        showTracksDialog || showSpeedDialog || showPasswordDialog != null
+
+    LaunchedEffect(showInfoPanel, isPlayerOverlayOpen) {
+        if (!isPlayerOverlayOpen) {
             delay(80)
-            runCatching { playerRootFocusRequester.requestFocus() }
+            if (showInfoPanel) {
+                runCatching { focusRequester.requestFocus() }
+            } else {
+                runCatching { playerRootFocusRequester.requestFocus() }
+            }
         }
     }
 
@@ -721,22 +747,28 @@ fun PlayerScreen(
                     onTap = { userInteracted() }
                 )
             }
-            .pointerInput(currentUrl, allChannels) {
-                detectHorizontalDragGestures(
-                    onDragStart = { totalDragX = 0f },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        totalDragX += dragAmount
-                    },
-                    onDragEnd = {
-                        userInteracted()
-                        if (totalDragX < -60f) switchToNextChannel()
-                        else if (totalDragX > 60f) switchToPreviousChannel()
+            .then(
+                if (!isPlayerOverlayOpen) {
+                    Modifier.pointerInput(currentUrl, allChannels) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDragX = 0f },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDragX += dragAmount
+                            },
+                            onDragEnd = {
+                                userInteracted()
+                                if (totalDragX < -60f) switchToNextChannel()
+                                else if (totalDragX > 60f) switchToPreviousChannel()
+                            }
+                        )
                     }
-                )
-            }
+                } else {
+                    Modifier
+                }
+            )
             .focusRequester(playerRootFocusRequester)
-            .focusable()
+            .focusable(enabled = !isPlayerOverlayOpen)
             .onPreviewKeyEvent { event ->
                 val keyCode = event.nativeKeyEvent.keyCode
                 val isConfirm = keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER ||
@@ -830,8 +862,8 @@ fun PlayerScreen(
                         true
                     }
                     keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        if (showInfoPanel || showTvEpgOverlay || showTvChannelsOverlay || showTracksDialog || showSpeedDialog || showArchiveDialog || showPasswordDialog != null) {
-                            if (showInfoPanel && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                        if (showInfoPanel || isPlayerOverlayOpen) {
+                            if (showInfoPanel && !isPlayerOverlayOpen && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                                 lastInteractionTime = System.currentTimeMillis()
                             }
                             false
@@ -846,8 +878,8 @@ fun PlayerScreen(
                         }
                     }
                     keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (showInfoPanel || showTvEpgOverlay || showTvChannelsOverlay || showTracksDialog || showSpeedDialog || showArchiveDialog || showPasswordDialog != null) {
-                            if (showInfoPanel && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                        if (showInfoPanel || isPlayerOverlayOpen) {
+                            if (showInfoPanel && !isPlayerOverlayOpen && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                                 lastInteractionTime = System.currentTimeMillis()
                             }
                             false
@@ -862,8 +894,8 @@ fun PlayerScreen(
                         }
                     }
                     keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (showInfoPanel || showTvEpgOverlay || showTvChannelsOverlay) {
-                            if (showInfoPanel && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                        if (showInfoPanel || isPlayerOverlayOpen) {
+                            if (showInfoPanel && !isPlayerOverlayOpen && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                                 lastInteractionTime = System.currentTimeMillis()
                             }
                             false
@@ -878,8 +910,8 @@ fun PlayerScreen(
                         }
                     }
                     keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        if (showInfoPanel || showTvEpgOverlay || showTvChannelsOverlay) {
-                            if (showInfoPanel && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                        if (showInfoPanel || isPlayerOverlayOpen) {
+                            if (showInfoPanel && !isPlayerOverlayOpen && event.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                                 lastInteractionTime = System.currentTimeMillis()
                             }
                             false
@@ -1227,6 +1259,7 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.45f))
+                    .focusProperties { canFocus = !isPlayerOverlayOpen }
             ) {
                 // Top Action Header Bar
                 Row(
@@ -1259,28 +1292,34 @@ fun PlayerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); showTracksDialog = true },
-                            icon = Icons.Rounded.Audiotrack,
-                            contentDescription = tr("Аудиодорожки")
-                        )
-                        if (hasSubtitleTrack) {
+                        if (showPlayerTracksButton) {
                             ExpressivePlayerIconButton(
                                 onClick = { userInteracted(); showTracksDialog = true },
-                                icon = Icons.Rounded.Subtitles,
-                                contentDescription = tr("Субтитры")
+                                icon = Icons.Rounded.Audiotrack,
+                                contentDescription = tr("Аудиодорожки")
+                            )
+                            if (hasSubtitleTrack) {
+                                ExpressivePlayerIconButton(
+                                    onClick = { userInteracted(); showTracksDialog = true },
+                                    icon = Icons.Rounded.Subtitles,
+                                    contentDescription = tr("Субтитры")
+                                )
+                            }
+                        }
+                        if (showPlayerSpeedButton) {
+                            ExpressivePlayerIconButton(
+                                onClick = { userInteracted(); showSpeedDialog = true },
+                                icon = Icons.Rounded.Speed,
+                                contentDescription = tr("Скорость воспроизведения")
                             )
                         }
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); showSpeedDialog = true },
-                            icon = Icons.Rounded.Speed,
-                            contentDescription = tr("Скорость воспроизведения")
-                        )
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); onTriggerPip() },
-                            icon = Icons.Rounded.PictureInPicture,
-                            contentDescription = tr("Режим картинка-в-картинке")
-                        )
+                        if (showPlayerPipButton) {
+                            ExpressivePlayerIconButton(
+                                onClick = { userInteracted(); onTriggerPip() },
+                                icon = Icons.Rounded.PictureInPicture,
+                                contentDescription = tr("Режим картинка-в-картинке")
+                            )
+                        }
 
                         Box(
                             Modifier
@@ -1299,7 +1338,7 @@ fun PlayerScreen(
                 }
 
                 // Recent Channels Carousel
-                if (recentChannels.isNotEmpty()) {
+                if (showPlayerRecentChannels && recentChannels.isNotEmpty()) {
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1430,7 +1469,8 @@ fun PlayerScreen(
                                     style = epgProgressStyle,
                                     modifier = Modifier.fillMaxWidth().height(8.dp),
                                     color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    isPlaying = isPlaying
                                 )
                                 Slider(
                                     value = archivePositionMs.coerceIn(0L, archiveDurationMs).toFloat(),
@@ -1523,7 +1563,8 @@ fun PlayerScreen(
                                             .height(6.dp)
                                             .padding(horizontal = 6.dp),
                                         color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        isPlaying = isPlaying
                                     )
                                     Text(
                                         timeFormat.format(program.stop),
@@ -1561,63 +1602,75 @@ fun PlayerScreen(
                             else -> aspectRatioMode
                         }
 
-                        ExpressivePlayerIconButton(
-                            onClick = {
-                                userInteracted()
-                                val nextMode = when (aspectRatioMode) {
-                                    "Full Screen" -> "16:9"
-                                    "16:9" -> "4:3"
-                                    "4:3" -> "Fit"
-                                    else -> "Full Screen"
-                                }
-                                viewModel.updateSetting("aspect_ratio_mode", nextMode)
-                            },
-                            icon = when (aspectRatioMode) {
-                                "16:9", "4:3" -> Icons.Rounded.AspectRatio
-                                "Fit" -> Icons.Rounded.FitScreen
-                                else -> Icons.Rounded.Fullscreen
-                            },
-                            contentDescription = aspectRatioLabel
-                        )
+                        if (showPlayerAspectButton) {
+                            ExpressivePlayerIconButton(
+                                onClick = {
+                                    userInteracted()
+                                    val nextMode = when (aspectRatioMode) {
+                                        "Full Screen" -> "16:9"
+                                        "16:9" -> "4:3"
+                                        "4:3" -> "Fit"
+                                        else -> "Full Screen"
+                                    }
+                                    viewModel.updateSetting("aspect_ratio_mode", nextMode)
+                                },
+                                icon = when (aspectRatioMode) {
+                                    "16:9", "4:3" -> Icons.Rounded.AspectRatio
+                                    "Fit" -> Icons.Rounded.FitScreen
+                                    else -> Icons.Rounded.Fullscreen
+                                },
+                                contentDescription = aspectRatioLabel
+                            )
+                        }
 
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); currentChannel?.let { viewModel.togglePinChannel(it.url) } },
-                            icon = Icons.Rounded.PushPin,
-                            contentDescription = null,
-                            active = currentChannel?.isPinned == true
-                        )
+                        if (showPlayerPinButton) {
+                            ExpressivePlayerIconButton(
+                                onClick = { userInteracted(); currentChannel?.let { viewModel.togglePinChannel(it.url) } },
+                                icon = Icons.Rounded.PushPin,
+                                contentDescription = null,
+                                active = currentChannel?.isPinned == true
+                            )
+                        }
 
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); currentChannel?.let { viewModel.toggleFavorite(it.url) } },
-                            icon = if (currentChannel?.isFavorite == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = null,
-                            active = currentChannel?.isFavorite == true
-                        )
+                        if (showPlayerFavoriteButton) {
+                            ExpressivePlayerIconButton(
+                                onClick = { userInteracted(); currentChannel?.let { viewModel.toggleFavorite(it.url) } },
+                                icon = if (currentChannel?.isFavorite == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
+                                active = currentChannel?.isFavorite == true
+                            )
+                        }
 
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); switchToPreviousChannel() },
-                            icon = Icons.Rounded.SkipPrevious,
-                            contentDescription = null
-                        )
+                        if (showPlayerPrevNextButtons) {
+                            ExpressivePlayerIconButton(
+                                onClick = { userInteracted(); switchToPreviousChannel() },
+                                icon = Icons.Rounded.SkipPrevious,
+                                contentDescription = null
+                            )
 
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); switchToNextChannel() },
-                            icon = Icons.Rounded.SkipNext,
-                            contentDescription = null
-                        )
+                            ExpressivePlayerIconButton(
+                                onClick = { userInteracted(); switchToNextChannel() },
+                                icon = Icons.Rounded.SkipNext,
+                                contentDescription = null
+                            )
+                        }
 
-                        ExpressivePlayerIconButton(
-                            onClick = { userInteracted(); showArchiveDialog = true },
-                            icon = Icons.Rounded.History,
-                            contentDescription = tr("Архив"),
-                            enabled = currentChannel != null
-                        )
+                        if (showPlayerArchiveButton) {
+                            ExpressivePlayerIconButton(
+                                onClick = { userInteracted(); showArchiveDialog = true },
+                                icon = Icons.Rounded.History,
+                                contentDescription = tr("Архив"),
+                                enabled = currentChannel != null
+                            )
+                        }
 
-                        ExpressivePlayerIconButton(
-                            onClick = onExitChannel,
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = tr("Назад")
-                        )
+                        if (showPlayerBackButton) {
+                            ExpressivePlayerIconButton(
+                                onClick = onExitChannel,
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = tr("Назад")
+                            )
+                        }
                     }
 
                     HorizontalDivider(
@@ -1818,7 +1871,7 @@ fun PlayerScreen(
         // Archive / Program Guide Dialog (unified TiviMate-style EPG)
         if (showArchiveDialog) {
             val ch = currentChannel
-            val overlayPrograms = remember(showArchiveDialog, ch, epgPrograms) {
+            val inMemoryPrograms = remember(showArchiveDialog, ch, epgPrograms) {
                 if (ch == null) emptyList()
                 else {
                     val past = viewModel.getChannelArchivePrograms(ch)
@@ -1831,6 +1884,18 @@ fun PlayerScreen(
                     }
                     (past + upcoming).distinctBy { "${it.startTime}_${it.title}" }.sortedBy { it.startTime }
                 }
+            }
+            var extendedPrograms by remember(showArchiveDialog, ch?.url) { mutableStateOf<List<com.kraftplay.openiptv.model.EpgProgram>>(emptyList()) }
+            LaunchedEffect(showArchiveDialog, ch?.url) {
+                if (ch != null) {
+                    extendedPrograms = viewModel.loadChannelFullGuide(ch)
+                }
+            }
+            val overlayPrograms = remember(inMemoryPrograms, extendedPrograms) {
+                if (extendedPrograms.isEmpty()) inMemoryPrograms
+                else (extendedPrograms + inMemoryPrograms)
+                    .distinctBy { "${it.startTime}_${it.title}" }
+                    .sortedBy { it.startTime }
             }
             val chCatchup = ch?.catchup?.trim()?.lowercase(Locale.ROOT)
             val hasChannelCatchup = ch != null &&

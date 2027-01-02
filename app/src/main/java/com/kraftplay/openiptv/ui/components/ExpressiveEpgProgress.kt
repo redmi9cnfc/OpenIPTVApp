@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
@@ -54,29 +55,112 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 
 
+private object SharedEpgWaveTicker {
+    private val choreographer: android.view.Choreographer
+        get() = android.view.Choreographer.getInstance()
+    private var activeCount = 0
+    private var isRunning = false
+    private var lastFrameNanos = 0L
+    private var glowTimeSec = 0f
+    private val twoPi = 2f * Math.PI.toFloat()
+    private val waveSpeedRadPerSec = twoPi / 1.4f
+
+    var phase by mutableFloatStateOf(0f)
+        private set
+    var glowAlpha by mutableFloatStateOf(0.4f)
+        private set
+
+    private val frameCallback = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!isRunning || activeCount <= 0) {
+                isRunning = false
+                return
+            }
+            if (lastFrameNanos != 0L) {
+                val dtSeconds = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                phase = (phase + dtSeconds * waveSpeedRadPerSec) % twoPi
+                glowTimeSec = (glowTimeSec + dtSeconds) % 2f
+                val t = if (glowTimeSec <= 1f) glowTimeSec else 2f - glowTimeSec
+                glowAlpha = 0.4f + (0.95f - 0.4f) * t
+            }
+            lastFrameNanos = frameTimeNanos
+            choreographer.postFrameCallback(this)
+        }
+    }
+
+    fun acquire() {
+        activeCount += 1
+        if (!isRunning) {
+            isRunning = true
+            lastFrameNanos = 0L
+            choreographer.postFrameCallback(frameCallback)
+        }
+    }
+
+    fun release() {
+        activeCount = (activeCount - 1).coerceAtLeast(0)
+        if (activeCount == 0 && isRunning) {
+            isRunning = false
+            choreographer.removeFrameCallback(frameCallback)
+        }
+    }
+}
+
+@Composable
+private fun rememberAppIsStarted(): Boolean {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var isStarted by remember(lifecycleOwner) {
+        mutableStateOf(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        )
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> isStarted = true
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> isStarted = false
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return isStarted
+}
+
 @Composable
 fun WavyEpgProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    isPlaying: Boolean = true
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "wavyProgress")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 2f * Math.PI.toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
+    val isStarted = rememberAppIsStarted()
+    val amplitudeFactor by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "waveAmplitude"
     )
+    val shouldAnimatePhase = isStarted && (isPlaying || amplitudeFactor > 0.01f)
+    DisposableEffect(shouldAnimatePhase) {
+        if (shouldAnimatePhase) {
+            SharedEpgWaveTicker.acquire()
+        }
+        onDispose {
+            if (shouldAnimatePhase) {
+                SharedEpgWaveTicker.release()
+            }
+        }
+    }
+    val phase = SharedEpgWaveTicker.phase
 
     androidx.compose.foundation.Canvas(modifier = modifier) {
         val width = size.width
         val height = size.height
         val centerY = height / 2f
         val filledWidth = (width * progress.coerceIn(0f, 1f))
+        val strokeWidth = (height * 0.7f).coerceAtLeast(2.dp.toPx())
 
         if (filledWidth < width) {
             drawLine(
@@ -89,27 +173,37 @@ fun WavyEpgProgressBar(
         }
 
         if (filledWidth > 0f) {
-            val wavePath = Path()
-            val waveLength = 20.dp.toPx()
-            val amplitude = (height * 0.4f).coerceAtLeast(2.dp.toPx())
-
-            wavePath.moveTo(0f, centerY)
-            var x = 0f
-            val step = 2.dp.toPx()
-            while (x <= filledWidth) {
-                val y = centerY + sin((x / waveLength) * 2f * Math.PI.toFloat() - phase) * amplitude
-                wavePath.lineTo(x, y)
-                x += step
-            }
-
-            drawPath(
-                path = wavePath,
-                color = color,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = (height * 0.7f).coerceAtLeast(2.dp.toPx()),
+            if (amplitudeFactor <= 0.01f) {
+                drawLine(
+                    color = color,
+                    start = Offset(0f, centerY),
+                    end = Offset(filledWidth, centerY),
+                    strokeWidth = strokeWidth,
                     cap = androidx.compose.ui.graphics.StrokeCap.Round
                 )
-            )
+            } else {
+                val wavePath = Path()
+                val waveLength = 20.dp.toPx()
+                val amplitude = (height * 0.4f).coerceAtLeast(2.dp.toPx()) * amplitudeFactor
+
+                wavePath.moveTo(0f, centerY)
+                var x = 0f
+                val step = 2.dp.toPx()
+                while (x <= filledWidth) {
+                    val y = centerY + sin((x / waveLength) * 2f * Math.PI.toFloat() - phase) * amplitude
+                    wavePath.lineTo(x, y)
+                    x += step
+                }
+
+                drawPath(
+                    path = wavePath,
+                    color = color,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = strokeWidth,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                )
+            }
         }
     }
 }
@@ -121,16 +215,18 @@ fun GlowEpgProgressBar(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.surfaceVariant
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "glowProgress")
-    val glowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glowAlpha"
-    )
+    val isStarted = rememberAppIsStarted()
+    DisposableEffect(isStarted) {
+        if (isStarted) {
+            SharedEpgWaveTicker.acquire()
+        }
+        onDispose {
+            if (isStarted) {
+                SharedEpgWaveTicker.release()
+            }
+        }
+    }
+    val glowAlpha = SharedEpgWaveTicker.glowAlpha
 
     androidx.compose.foundation.Canvas(modifier = modifier) {
         val width = size.width
@@ -194,14 +290,16 @@ fun EpgProgressBar(
     style: String,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    isPlaying: Boolean = true
 ) {
     when (style.trim().lowercase(java.util.Locale.ROOT)) {
         "wavy", "волнистый" -> WavyEpgProgressBar(
             progress = progress,
             modifier = modifier,
             color = color,
-            trackColor = trackColor
+            trackColor = trackColor,
+            isPlaying = isPlaying
         )
         "glow", "glowing", "светящийся" -> GlowEpgProgressBar(
             progress = progress,

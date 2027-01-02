@@ -46,6 +46,19 @@ interface EpgDao {
     )
     suspend fun getProgramsInWindow(now: Long, pastMs: Long, futureMs: Long): List<EpgProgram>
 
+    @Query(
+        "SELECT * FROM epg_programs " +
+            "WHERE channelIdLower IN (:channelIdsLower) " +
+            "AND endTime > (:now - :pastMs) AND startTime < (:now + :futureMs) " +
+            "ORDER BY startTime ASC"
+    )
+    suspend fun getProgramsForChannelIdsInWindow(
+        channelIdsLower: List<String>,
+        now: Long,
+        pastMs: Long,
+        futureMs: Long
+    ): List<EpgProgram>
+
     @Query("SELECT * FROM epg_programs WHERE channelIdLower = :channelIdLower AND endTime > :now ORDER BY startTime ASC")
     fun getUpcomingPrograms(channelIdLower: String, now: Long): Flow<List<EpgProgram>>
 

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -157,6 +158,13 @@ fun EpgScheduleDialog(
 
     val isGlass = LocalUiStyle.current == "LiquidGlass"
     val glassType = LocalLiquidGlassType.current
+    val colorScheme = MaterialTheme.colorScheme
+    val onBg = if (isGlass) Color.White else colorScheme.onSurface
+    val onBgMuted = if (isGlass) Color.White.copy(alpha = 0.72f) else colorScheme.onSurfaceVariant
+    val onBgSubtle = if (isGlass) Color.White.copy(alpha = 0.52f) else colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    val dividerColor = if (isGlass) Color.White.copy(alpha = 0.12f) else colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val headerBg = if (isGlass) Color.White.copy(alpha = 0.06f) else colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+    val footerBg = if (isGlass) Color.White.copy(alpha = 0.04f) else colorScheme.surfaceContainer.copy(alpha = 0.7f)
     val now = remember(programs.size) { System.currentTimeMillis() }
     val todayStart = remember(now) { startOfDayKey(now) }
 
@@ -241,12 +249,12 @@ fun EpgScheduleDialog(
         }
     }
 
-    val cardShape = RoundedCornerShape(if (isGlass) 26.dp else 24.dp)
+    val cardShape = RoundedCornerShape(if (isGlass) 30.dp else 28.dp)
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
+            .background(Color.Black.copy(alpha = if (isGlass) 0.48f else 0.62f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -268,12 +276,20 @@ fun EpgScheduleDialog(
         val isCompactScreen = maxWidth < 680.dp
         Surface(
             shape = cardShape,
-            color = if (isGlass) Color(0xFF0E131D).copy(alpha = 0.94f) else Color(0xFF12161E).copy(alpha = 0.97f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = if (isGlass) 0.16f else 0.12f)),
-            tonalElevation = 0.dp,
+            color = if (isGlass) Color(0xFF0B111C).copy(alpha = 0.62f) else colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+            border = if (isGlass) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            tonalElevation = if (isGlass) 0.dp else 8.dp,
+            shadowElevation = if (isGlass) 0.dp else 12.dp,
             modifier = Modifier
                 .fillMaxWidth(if (isCompactScreen) 0.96f else 0.94f)
                 .fillMaxHeight(if (isCompactScreen) 0.92f else 0.88f)
+                .then(
+                    if (isGlass) Modifier.liquidGlass(
+                        shape = cardShape,
+                        glassType = glassType,
+                        cornerRadiusDp = 30.dp
+                    ) else Modifier
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -285,18 +301,27 @@ fun EpgScheduleDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White.copy(alpha = 0.04f))
+                        .background(headerBg)
                         .padding(
-                            horizontal = if (isCompactScreen) 14.dp else 20.dp,
-                            vertical = if (isCompactScreen) 10.dp else 14.dp
+                            horizontal = if (isCompactScreen) 16.dp else 22.dp,
+                            vertical = if (isCompactScreen) 12.dp else 16.dp
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (isCompactScreen) 10.dp else 14.dp)
                 ) {
+                    val logoShape = RoundedCornerShape(if (isCompactScreen) 14.dp else 16.dp)
                     Surface(
-                        shape = RoundedCornerShape(if (isCompactScreen) 10.dp else 12.dp),
-                        color = Color.White.copy(alpha = 0.08f),
-                        modifier = Modifier.size(if (isCompactScreen) 38.dp else 48.dp)
+                        shape = logoShape,
+                        color = if (isGlass) Color.Transparent else colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .size(if (isCompactScreen) 42.dp else 52.dp)
+                            .then(
+                                if (isGlass) Modifier.liquidGlass(
+                                    shape = logoShape,
+                                    glassType = glassType,
+                                    cornerRadiusDp = if (isCompactScreen) 14.dp else 16.dp
+                                ) else Modifier
+                            )
                     ) {
                         if (!channel.logoUrl.isNullOrBlank()) {
                             val context = LocalContext.current
@@ -320,7 +345,7 @@ fun EpgScheduleDialog(
                                 Icon(
                                     imageVector = Icons.Rounded.Tv,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = colorScheme.primary,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
@@ -336,7 +361,7 @@ fun EpgScheduleDialog(
                                 text = channel.name,
                                 style = if (isCompactScreen) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = onBg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
@@ -344,15 +369,15 @@ fun EpgScheduleDialog(
                             val hasLiveNow = sortedPrograms.any { now in it.startTime..it.endTime }
                             if (hasLiveNow) {
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFFE53935).copy(alpha = 0.9f)
+                                    shape = CircleShape,
+                                    color = Color(0xFFE53935).copy(alpha = 0.92f)
                                 ) {
                                     Text(
                                         text = tr("В ЭФИРЕ"),
                                         color = Color.White,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -363,14 +388,14 @@ fun EpgScheduleDialog(
                         ) {
                             Text(
                                 text = tr("Программа передач"),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = colorScheme.primary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (!channel.category.isNullOrBlank()) {
                                 Text(
                                     text = "• ${getCategoryDisplayName(channel.category)}",
-                                    color = Color.White.copy(alpha = 0.65f),
+                                    color = onBgMuted,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -379,7 +404,7 @@ fun EpgScheduleDialog(
                             if (sortedPrograms.isNotEmpty()) {
                                 Text(
                                     text = "• ${tr("{0} передач", sortedPrograms.size)}",
-                                    color = Color.White.copy(alpha = 0.55f),
+                                    color = onBgSubtle,
                                     fontSize = 12.sp
                                 )
                             }
@@ -391,46 +416,67 @@ fun EpgScheduleDialog(
                         modifier = Modifier
                             .focusRequester(closeFocus)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .then(
+                                if (isGlass) Modifier.liquidGlass(
+                                    shape = CircleShape,
+                                    glassType = glassType,
+                                    cornerRadiusDp = 24.dp
+                                ) else Modifier.background(colorScheme.surfaceContainerHighest)
+                            )
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = tr("Закрыть"),
-                            tint = Color.White
+                            tint = onBg
                         )
                     }
                 }
 
-                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                HorizontalDivider(color = dividerColor)
 
                 // Day Tabs
                 if (dayBuckets.isNotEmpty()) {
                     LazyRow(
                         state = dayRowState,
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         itemsIndexed(dayBuckets, key = { _, b -> b.key }) { index, bucket ->
                             val isSelected = index == selectedDayIndex
                             var isFocused by remember { mutableStateOf(false) }
-                            val pillShape = RoundedCornerShape(12.dp)
+                            val pillShape = CircleShape
                             Surface(
                                 shape = pillShape,
                                 color = when {
-                                    isFocused -> MaterialTheme.colorScheme.primary
-                                    isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                    else -> Color.White.copy(alpha = 0.06f)
+                                    isFocused -> colorScheme.primary
+                                    isGlass && isSelected -> colorScheme.primary.copy(alpha = 0.28f)
+                                    isGlass -> Color.White.copy(alpha = 0.06f)
+                                    isSelected -> colorScheme.primaryContainer
+                                    else -> colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
                                 },
-                                border = BorderStroke(
-                                    width = if (isFocused) 2.dp else 1.dp,
-                                    color = when {
-                                        isFocused -> Color.White
-                                        isSelected -> MaterialTheme.colorScheme.primary
-                                        else -> Color.White.copy(alpha = 0.12f)
-                                    }
-                                ),
+                                border = if (isGlass && !isFocused && !isSelected) {
+                                    null
+                                } else {
+                                    BorderStroke(
+                                        width = if (isFocused) 2.dp else 1.dp,
+                                        color = when {
+                                            isFocused -> if (isGlass) Color.White else colorScheme.onPrimaryContainer
+                                            isSelected -> colorScheme.primary.copy(alpha = if (isGlass) 0.9f else 0.55f)
+                                            else -> colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        }
+                                    )
+                                },
                                 modifier = Modifier
+                                    .then(
+                                        if (isGlass && !isFocused) Modifier.liquidGlass(
+                                            shape = pillShape,
+                                            glassType = glassType,
+                                            cornerRadiusDp = 24.dp,
+                                            isFocused = isSelected,
+                                            focusColor = colorScheme.primary
+                                        ) else Modifier
+                                    )
                                     .onFocusChanged { isFocused = it.isFocused }
                                     .focusable()
                                     .clickable { selectedDayIndex = index }
@@ -438,18 +484,20 @@ fun EpgScheduleDialog(
                                 Text(
                                     text = bucket.label,
                                     color = when {
-                                        isFocused -> MaterialTheme.colorScheme.onPrimary
-                                        isSelected -> Color.White
-                                        else -> Color.White.copy(alpha = 0.78f)
+                                        isFocused -> colorScheme.onPrimary
+                                        isGlass && isSelected -> Color.White
+                                        isGlass -> Color.White.copy(alpha = 0.82f)
+                                        isSelected -> colorScheme.onPrimaryContainer
+                                        else -> colorScheme.onSurfaceVariant
                                     },
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Medium,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                                 )
                             }
                         }
                     }
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
+                    HorizontalDivider(color = dividerColor.copy(alpha = if (isGlass) 0.6f else 0.75f))
                 }
 
                 // Body
@@ -483,20 +531,20 @@ fun EpgScheduleDialog(
                                 ) {
                                     Text(
                                         text = tr("Быстрый переход в архив"),
-                                        color = Color.White,
+                                        color = onBg,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = tr("EPG для этого канала отсутствует — выберите время перемотки назад"),
-                                        color = Color.White.copy(alpha = 0.6f),
+                                        color = onBgMuted,
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                             }
                             itemsIndexed(quickRewindOptions) { index, (secondsBack, label) ->
                                 var isFocused by remember { mutableStateOf(false) }
-                                val rowShape = RoundedCornerShape(14.dp)
+                                val rowShape = RoundedCornerShape(18.dp)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -504,31 +552,44 @@ fun EpgScheduleDialog(
                                             if (index == 0) Modifier.focusRequester(closeFocus) else Modifier
                                         )
                                         .clip(rowShape)
-                                        .background(
-                                            if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                                            else Color.White.copy(alpha = 0.05f)
-                                        )
-                                        .border(
-                                            width = if (isFocused) 2.dp else 1.dp,
-                                            color = if (isFocused) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.1f),
-                                            shape = rowShape
+                                        .then(
+                                            if (isGlass) {
+                                                Modifier.liquidGlass(
+                                                    shape = rowShape,
+                                                    glassType = glassType,
+                                                    cornerRadiusDp = 18.dp,
+                                                    isFocused = isFocused,
+                                                    focusColor = colorScheme.primary
+                                                )
+                                            } else {
+                                                Modifier
+                                                    .background(
+                                                        if (isFocused) colorScheme.primaryContainer
+                                                        else colorScheme.surfaceContainer
+                                                    )
+                                                    .border(
+                                                        width = if (isFocused) 2.dp else 1.dp,
+                                                        color = if (isFocused) colorScheme.primary else colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                                        shape = rowShape
+                                                    )
+                                            }
                                         )
                                         .onFocusChanged { isFocused = it.isFocused }
                                         .focusable()
                                         .clickable { onQuickRewind(secondsBack) }
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.History,
                                         contentDescription = null,
-                                        tint = if (isFocused) Color.White else MaterialTheme.colorScheme.primary,
+                                        tint = if (isFocused && !isGlass) colorScheme.onPrimaryContainer else colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text(
                                         text = label,
-                                        color = Color.White,
+                                        color = if (isFocused && !isGlass) colorScheme.onPrimaryContainer else onBg,
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
                                         modifier = Modifier.weight(1f)
@@ -536,7 +597,7 @@ fun EpgScheduleDialog(
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = null,
-                                        tint = Color.White.copy(alpha = if (isFocused) 1f else 0.55f),
+                                        tint = if (isFocused && !isGlass) colorScheme.onPrimaryContainer else onBgMuted,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -546,8 +607,11 @@ fun EpgScheduleDialog(
                                     Spacer(Modifier.height(6.dp))
                                     Button(
                                         onClick = onWatchLive,
+                                        shape = CircleShape,
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -570,23 +634,27 @@ fun EpgScheduleDialog(
                                 Icon(
                                     imageVector = Icons.Rounded.Schedule,
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.35f),
+                                    tint = onBgSubtle,
                                     modifier = Modifier.size(56.dp)
                                 )
                                 Text(
                                     text = tr("Нет данных телепрограммы"),
-                                    color = Color.White.copy(alpha = 0.75f),
+                                    color = onBg,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
                                     text = tr("Попробуйте обновить источники EPG в настройках"),
-                                    color = Color.White.copy(alpha = 0.45f),
+                                    color = onBgSubtle,
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 if (!isCurrentChannelLive) {
                                     Spacer(Modifier.height(6.dp))
-                                    Button(onClick = onWatchLive) {
+                                    Button(
+                                        onClick = onWatchLive,
+                                        shape = CircleShape,
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
                                         Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(tr("Смотреть эфир"))
@@ -635,12 +703,16 @@ fun EpgScheduleDialog(
                                                     else Modifier
                                                 )
                                                 .onPreviewKeyEvent { event ->
-                                                    if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
-                                                        event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-                                                    ) {
-                                                        focusedProgram = program
-                                                        runCatching { detailActionFocus.requestFocus() }
-                                                        true
+                                                    if (event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) {
+                                                        when (event.nativeKeyEvent.keyCode) {
+                                                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                                                                focusedProgram = program
+                                                                runCatching { detailActionFocus.requestFocus() }
+                                                                true
+                                                            }
+                                                            KeyEvent.KEYCODE_DPAD_DOWN -> index == dayPrograms.lastIndex
+                                                            else -> false
+                                                        }
                                                     } else false
                                                 },
                                             onFocused = { focusedProgram = program },
@@ -656,7 +728,7 @@ fun EpgScheduleDialog(
                                     }
                                 }
 
-                                VerticalDivider(color = Color.White.copy(alpha = 0.08f))
+                                VerticalDivider(color = dividerColor)
 
                                 EpgProgramDetailPane(
                                     program = displayedProgram ?: dayPrograms.firstOrNull(),
@@ -702,11 +774,16 @@ fun EpgScheduleDialog(
                                             hasCatchup = hasCatchup,
                                             isSelected = isSelected,
                                             nowMs = now,
-                                            modifier = if (index == initialProgramIndex) {
-                                                Modifier.focusRequester(initialProgramFocus)
-                                            } else {
-                                                Modifier
-                                            },
+                                            modifier = Modifier
+                                                .then(
+                                                    if (index == initialProgramIndex) Modifier.focusRequester(initialProgramFocus)
+                                                    else Modifier
+                                                )
+                                                .onPreviewKeyEvent { event ->
+                                                    event.nativeKeyEvent.action == KeyEvent.ACTION_DOWN &&
+                                                        event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_DOWN &&
+                                                        index == dayPrograms.lastIndex
+                                                },
                                             onFocused = { focusedProgram = program },
                                             onClick = {
                                                 focusedProgram = program
@@ -719,7 +796,7 @@ fun EpgScheduleDialog(
                                         )
                                     }
                                 }
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                HorizontalDivider(color = dividerColor)
                                 EpgProgramDetailPane(
                                     program = displayedProgram ?: dayPrograms.firstOrNull(),
                                     nowMs = now,
@@ -739,25 +816,25 @@ fun EpgScheduleDialog(
                 }
 
                 if (!isCompactScreen) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                    HorizontalDivider(color = dividerColor)
 
                     // Footer remote hints
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color.White.copy(alpha = 0.03f))
-                            .padding(horizontal = 20.dp, vertical = 9.dp),
+                            .background(footerBg)
+                            .padding(horizontal = 22.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = tr("▲▼ — передачи  •  OK — действие  •  Назад — закрыть"),
-                            color = Color.White.copy(alpha = 0.55f),
+                            color = onBgSubtle,
                             fontSize = 11.sp
                         )
                         Text(
                             text = timeFormat.format(Date(now)),
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = onBgMuted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -781,18 +858,25 @@ private fun EpgProgramRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
+    val colorScheme = MaterialTheme.colorScheme
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(18.dp)
     val bgColor = when {
-        isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-        isSelected -> Color.White.copy(alpha = 0.14f)
-        isLive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        else -> Color.White.copy(alpha = 0.03f)
+        isGlass && isFocused -> colorScheme.primary.copy(alpha = 0.30f)
+        isGlass && isSelected -> Color.White.copy(alpha = 0.12f)
+        isGlass && isLive -> colorScheme.primary.copy(alpha = 0.14f)
+        isGlass -> Color.White.copy(alpha = 0.04f)
+        isFocused -> colorScheme.primaryContainer
+        isSelected -> colorScheme.secondaryContainer.copy(alpha = 0.75f)
+        isLive -> colorScheme.primaryContainer.copy(alpha = 0.45f)
+        else -> colorScheme.surfaceContainer.copy(alpha = 0.55f)
     }
     val borderColor = when {
-        isFocused -> Color.White
+        isFocused -> if (isGlass) Color.White else colorScheme.primary
         isLive -> Color(0xFFE53935).copy(alpha = 0.8f)
-        isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+        isSelected -> colorScheme.primary.copy(alpha = if (isGlass) 0.75f else 0.55f)
         else -> Color.Transparent
     }
 
@@ -800,21 +884,45 @@ private fun EpgProgramRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(bgColor)
-            .border(width = if (isFocused) 2.5.dp else 1.2.dp, color = borderColor, shape = shape)
+            .then(
+                if (isGlass && (isFocused || isSelected || isLive)) {
+                    Modifier.liquidGlass(
+                        shape = shape,
+                        glassType = glassType,
+                        cornerRadiusDp = 18.dp,
+                        isFocused = isFocused,
+                        focusColor = if (isLive && !isFocused) Color(0xFFE53935) else colorScheme.primary
+                    )
+                } else {
+                    Modifier
+                        .background(bgColor)
+                        .border(width = if (isFocused) 2.dp else 1.dp, color = borderColor, shape = shape)
+                }
+            )
             .onFocusChanged { state ->
                 isFocused = state.isFocused
                 if (state.isFocused) onFocused()
             }
             .focusable()
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Time column
         val startStr = remember(program.startTime, timeFormat) { timeFormat.format(Date(program.startTime)) }
         val endStr = remember(program.endTime, timeFormat) { timeFormat.format(Date(program.endTime)) }
+        val primaryText = when {
+            isGlass -> Color.White
+            isFocused -> colorScheme.onPrimaryContainer
+            isSelected -> colorScheme.onSecondaryContainer
+            else -> colorScheme.onSurface
+        }
+        val secondaryText = when {
+            isGlass -> Color.White.copy(alpha = if (isPast) 0.4f else 0.56f)
+            isFocused -> colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+            else -> colorScheme.onSurfaceVariant.copy(alpha = if (isPast) 0.6f else 0.8f)
+        }
         Column(
             modifier = Modifier.width(54.dp),
             horizontalAlignment = Alignment.Start
@@ -822,16 +930,16 @@ private fun EpgProgramRow(
             Text(
                 text = startStr,
                 color = when {
-                    isLive -> MaterialTheme.colorScheme.primary
-                    isPast -> Color.White.copy(alpha = 0.55f)
-                    else -> Color.White.copy(alpha = 0.92f)
+                    isLive -> colorScheme.primary
+                    isPast -> primaryText.copy(alpha = 0.6f)
+                    else -> primaryText
                 },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = endStr,
-                color = Color.White.copy(alpha = if (isPast) 0.35f else 0.5f),
+                color = secondaryText,
                 fontSize = 11.sp
             )
         }
@@ -839,15 +947,15 @@ private fun EpgProgramRow(
         // Accent bar
         Box(
             modifier = Modifier
-                .width(3.dp)
+                .width(3.5.dp)
                 .height(34.dp)
                 .clip(CircleShape)
                 .background(
                     when {
                         isLive -> Color(0xFFE53935)
-                        isPast && hasCatchup -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.75f)
-                        isPast -> Color.White.copy(alpha = 0.16f)
-                        else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        isPast && hasCatchup -> colorScheme.secondary.copy(alpha = 0.82f)
+                        isPast -> primaryText.copy(alpha = 0.2f)
+                        else -> colorScheme.primary.copy(alpha = 0.5f)
                     }
                 )
         )
@@ -860,9 +968,9 @@ private fun EpgProgramRow(
             Text(
                 text = program.title,
                 color = when {
-                    isFocused || isLive -> Color.White
-                    isPast -> Color.White.copy(alpha = 0.65f)
-                    else -> Color.White.copy(alpha = 0.92f)
+                    isFocused || isLive -> primaryText
+                    isPast -> primaryText.copy(alpha = 0.7f)
+                    else -> primaryText.copy(alpha = 0.94f)
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isLive || isFocused) FontWeight.Bold else FontWeight.Medium,
@@ -876,16 +984,16 @@ private fun EpgProgramRow(
                 LinearProgressIndicator(
                     progress = { progress },
                     color = Color(0xFFE53935),
-                    trackColor = Color.White.copy(alpha = 0.18f),
+                    trackColor = primaryText.copy(alpha = 0.18f),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
+                        .height(3.5.dp)
                         .clip(CircleShape)
                 )
             } else if (!program.description.isNullOrBlank()) {
                 Text(
                     text = program.description,
-                    color = Color.White.copy(alpha = if (isPast) 0.35f else 0.52f),
+                    color = secondaryText,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -904,13 +1012,13 @@ private fun EpgProgramRow(
             isPast && hasCatchup -> Icon(
                 imageVector = Icons.Rounded.History,
                 contentDescription = tr("Архив"),
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = colorScheme.secondary,
                 modifier = Modifier.size(18.dp)
             )
             !isPast -> Icon(
                 imageVector = Icons.Rounded.NotificationsActive,
                 contentDescription = tr("Напомнить"),
-                tint = Color.White.copy(alpha = 0.4f),
+                tint = secondaryText,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -933,11 +1041,18 @@ private fun EpgProgramDetailPane(
     onNavigateBackToList: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val isGlass = LocalUiStyle.current == "LiquidGlass"
+    val glassType = LocalLiquidGlassType.current
+    val colorScheme = MaterialTheme.colorScheme
+    val onBg = if (isGlass) Color.White else colorScheme.onSurface
+    val onBgMuted = if (isGlass) Color.White.copy(alpha = 0.72f) else colorScheme.onSurfaceVariant
+    val onBgSubtle = if (isGlass) Color.White.copy(alpha = 0.52f) else colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+
     if (program == null) {
         Box(modifier = modifier.padding(20.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = tr("Выберите передачу"),
-                color = Color.White.copy(alpha = 0.5f),
+                color = onBgSubtle,
                 style = MaterialTheme.typography.bodyMedium
             )
         }
@@ -953,7 +1068,7 @@ private fun EpgProgramDetailPane(
 
     Column(
         modifier = modifier
-            .background(Color.White.copy(alpha = 0.025f))
+            .background(if (isGlass) Color.White.copy(alpha = 0.03f) else colorScheme.surfaceContainer.copy(alpha = 0.4f))
             .padding(if (compact) 14.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
     ) {
@@ -966,13 +1081,21 @@ private fun EpgProgramDetailPane(
                     .crossfade(false)
                     .build()
             }
+            val coverShape = RoundedCornerShape(20.dp)
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color.White.copy(alpha = 0.06f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                shape = coverShape,
+                color = if (isGlass) Color.White.copy(alpha = 0.06f) else colorScheme.surfaceVariant,
+                border = if (isGlass) null else BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (compact) 104.dp else 156.dp)
+                    .then(
+                        if (isGlass) Modifier.liquidGlass(
+                            shape = coverShape,
+                            glassType = glassType,
+                            cornerRadiusDp = 20.dp
+                        ) else Modifier
+                    )
             ) {
                 AsyncImage(
                     model = coverRequest,
@@ -989,33 +1112,33 @@ private fun EpgProgramDetailPane(
         ) {
             val (badgeText, badgeColor) = when {
                 isLive -> tr("В ЭФИРЕ") to Color(0xFFE53935)
-                isPast && hasCatchup -> tr("АРХИВ") to MaterialTheme.colorScheme.secondary
-                isPast -> tr("ПРОШЛА") to Color.White.copy(alpha = 0.35f)
-                else -> tr("ДАЛЕЕ") to MaterialTheme.colorScheme.primary
+                isPast && hasCatchup -> tr("АРХИВ") to colorScheme.secondary
+                isPast -> tr("ПРОШЛА") to onBgSubtle
+                else -> tr("ДАЛЕЕ") to colorScheme.primary
             }
             Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = badgeColor.copy(alpha = if (isPast && !hasCatchup) 0.2f else 0.9f)
+                shape = CircleShape,
+                color = badgeColor.copy(alpha = if (isPast && !hasCatchup) 0.22f else 0.92f)
             ) {
                 Text(
                     text = badgeText,
                     color = Color.White,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
             if (!program.category.isNullOrBlank()) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color.White.copy(alpha = 0.1f)
+                    shape = CircleShape,
+                    color = if (isGlass) Color.White.copy(alpha = 0.12f) else colorScheme.surfaceVariant
                 ) {
                     Text(
                         text = program.category,
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = onBgMuted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                     )
                 }
             }
@@ -1023,7 +1146,7 @@ private fun EpgProgramDetailPane(
 
         Text(
             text = program.title,
-            color = Color.White,
+            color = onBg,
             style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             maxLines = if (compact) 2 else 3,
@@ -1032,7 +1155,7 @@ private fun EpgProgramDetailPane(
 
         Text(
             text = "$dateLabel  •  ${timeFormat.format(Date(program.startTime))} – ${timeFormat.format(Date(program.endTime))}  •  $durationText",
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.95f),
+            color = colorScheme.primary.copy(alpha = 0.95f),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -1046,7 +1169,7 @@ private fun EpgProgramDetailPane(
                 LinearProgressIndicator(
                     progress = { progress },
                     color = Color(0xFFE53935),
-                    trackColor = Color.White.copy(alpha = 0.16f),
+                    trackColor = onBg.copy(alpha = 0.16f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
@@ -1054,27 +1177,27 @@ private fun EpgProgramDetailPane(
                 )
                 Text(
                     text = tr("Осталось {0} мин", remainingMin),
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = onBgMuted,
                     fontSize = 11.sp
                 )
             }
         }
 
+        val descShape = RoundedCornerShape(18.dp)
         if (!compact) {
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .clip(descShape)
+                    .background(if (isGlass) Color.White.copy(alpha = 0.04f) else colorScheme.surfaceContainerHighest.copy(alpha = 0.45f))
+                    .padding(14.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
                     text = program.description?.takeIf { it.isNotBlank() }
                         ?: tr("Описание отсутствует"),
-                    color = if (program.description.isNullOrBlank()) {
-                        Color.White.copy(alpha = 0.45f)
-                    } else {
-                        Color.White.copy(alpha = 0.85f)
-                    },
+                    color = if (program.description.isNullOrBlank()) onBgSubtle else onBgMuted,
                     style = MaterialTheme.typography.bodyMedium,
                     lineHeight = 20.sp
                 )
@@ -1084,11 +1207,14 @@ private fun EpgProgramDetailPane(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
+                    .clip(descShape)
+                    .background(if (isGlass) Color.White.copy(alpha = 0.04f) else colorScheme.surfaceContainerHighest.copy(alpha = 0.45f))
+                    .padding(10.dp)
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
                     text = program.description,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = onBgMuted,
                     style = MaterialTheme.typography.bodySmall,
                     lineHeight = 17.sp
                 )
@@ -1098,6 +1224,7 @@ private fun EpgProgramDetailPane(
         var isActionFocused by remember { mutableStateOf(false) }
         val actionModifier = Modifier
             .weight(1f)
+            .heightIn(min = 48.dp)
             .then(if (actionFocusRequester != null) Modifier.focusRequester(actionFocusRequester) else Modifier)
             .onFocusChanged { isActionFocused = it.isFocused }
             .onPreviewKeyEvent { event ->
@@ -1110,7 +1237,7 @@ private fun EpgProgramDetailPane(
                 } else false
             }
             .then(
-                if (isActionFocused) Modifier.border(2.5.dp, Color.White, RoundedCornerShape(24.dp))
+                if (isActionFocused) Modifier.border(2.5.dp, if (isGlass) Color.White else colorScheme.onSurface, CircleShape)
                 else Modifier
             )
 
@@ -1122,6 +1249,7 @@ private fun EpgProgramDetailPane(
                 isLive -> {
                     Button(
                         onClick = onWatchLive,
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935)),
                         modifier = actionModifier
                     ) {
@@ -1133,6 +1261,7 @@ private fun EpgProgramDetailPane(
                 isPast && hasCatchup -> {
                     Button(
                         onClick = { onPlayArchive(program) },
+                        shape = CircleShape,
                         modifier = actionModifier
                     ) {
                         Icon(Icons.Rounded.History, null, modifier = Modifier.size(18.dp))
@@ -1143,9 +1272,10 @@ private fun EpgProgramDetailPane(
                 !isPast -> {
                     OutlinedButton(
                         onClick = { onSetReminder(program) },
+                        shape = CircleShape,
                         border = BorderStroke(
                             if (isActionFocused) 2.dp else 1.dp,
-                            if (isActionFocused) Color.White else MaterialTheme.colorScheme.primary
+                            if (isActionFocused) (if (isGlass) Color.White else colorScheme.onSurface) else colorScheme.primary
                         ),
                         modifier = actionModifier
                     ) {

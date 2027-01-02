@@ -80,6 +80,25 @@ class EpgRepository(
         }
     }
 
+    suspend fun getProgramsForChannelIds(
+        channelIdsLower: Set<String>,
+        windowPastMs: Long = 14L * 24L * 3600L * 1000L,
+        windowFutureMs: Long = 7L * 24L * 3600L * 1000L
+    ): List<EpgProgram> = withContext(Dispatchers.IO) {
+        if (channelIdsLower.isEmpty()) return@withContext emptyList()
+        val now = System.currentTimeMillis()
+        try {
+            val compressed = compressedStore.getProgramsForChannelIds(channelIdsLower, now, windowPastMs, windowFutureMs)
+            if (compressed.isNotEmpty()) return@withContext compressed
+            epgDao.getProgramsForChannelIdsInWindow(channelIdsLower.toList(), now, windowPastMs, windowFutureMs)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            AppLogger.e("EpgRepository", "Failed to load extended EPG for channel", e)
+            emptyList()
+        }
+    }
+
     suspend fun pruneAndCompact(cutoffTime: Long, futureLimit: Long, compact: Boolean = false) = withContext(Dispatchers.IO) {
         runCatching { epgDao.pruneWindow(cutoffTime, futureLimit) }
             .onFailure { AppLogger.e("EpgRepository", "Failed to prune EPG window", it) }

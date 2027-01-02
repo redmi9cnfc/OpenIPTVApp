@@ -2,6 +2,7 @@ package com.kraftplay.openiptv.ui
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.widget.Toast
@@ -273,11 +274,18 @@ fun MainScreen(
     val folderGridState = rememberLazyGridState()
     val channelGridState = rememberLazyGridState()
 
-    LaunchedEffect(clockShowSeconds) {
+    val mainLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(showClock, clockShowSeconds, mainLifecycleOwner) {
+        if (!showClock) return@LaunchedEffect
         val pattern = if (clockShowSeconds) "HH:mm:ss" else "HH:mm"
-        while (true) {
-            currentTime = SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
-            kotlinx.coroutines.delay(1000)
+        val formatter = SimpleDateFormat(pattern, Locale.getDefault())
+        mainLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                currentTime = formatter.format(Date(now))
+                val delayMs = if (clockShowSeconds) 1000L else (60_000L - (now % 60_000L)).coerceAtLeast(1000L)
+                kotlinx.coroutines.delay(delayMs)
+            }
         }
     }
 
@@ -517,7 +525,7 @@ fun MainScreen(
                 ),
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(64.dp)
+                    .width(44.dp)
                     .then(
                         if (isGlass) Modifier.liquidGlass(RoundedCornerShape(24.dp), glassType, 24.dp)
                         else Modifier
@@ -526,28 +534,29 @@ fun MainScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     if (effectiveIsAuto) {
                         IconButton(
                             onClick = handleExit,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = tr("Выйти"),
                                 tint = Color(0xFFD32F2F),
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                     Text(
-                        text = "OpenIPTV",
-                        fontSize = 11.sp,
+                        text = "IPTV",
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.primary
                     )
                     if (playlists.isNotEmpty()) {
                         IconButton(
@@ -558,35 +567,36 @@ fun MainScreen(
                                 imageVector = Icons.Default.KeyboardArrowDown,
                                 contentDescription = tr("Выберите плейлист"),
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                     Text(
                         currentTime,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                         modifier = Modifier.padding(top = 4.dp)
                     )
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp))
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        if (isEpgLoading) ExpressiveLoadingIndicator(size = 24.dp, strokeWidth = 2.5.dp)
+                        if (isEpgLoading) ExpressiveLoadingIndicator(size = 20.dp, strokeWidth = 2.5.dp)
                         IconButton(onClick = {
                             if (isAuto) {
                                 showCarKeyboardDialog = true
                             } else {
                                 isSearchExpanded = !isSearchExpanded
                             }
-                        }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Search, stringResource(R.string.search), modifier = Modifier.size(20.dp))
+                        }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Search, stringResource(R.string.search), modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = {
                             val nextMode = when (categoryDisplayMode) {
@@ -597,7 +607,7 @@ fun MainScreen(
                                 else -> "Folders"
                             }
                             viewModel.setCategoryDisplayMode(nextMode)
-                        }) {
+                        }, modifier = Modifier.size(32.dp)) {
                             Icon(
                                 imageVector = when (categoryDisplayMode) {
                                     "Folders" -> Icons.Default.Folder
@@ -606,50 +616,60 @@ fun MainScreen(
                                     "Dropdown" -> Icons.Default.List
                                     else -> Icons.Default.ViewSidebar
                                 },
-                                contentDescription = "Toggle Display Mode"
+                                contentDescription = "Toggle Display Mode",
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        IconButton(onClick = { showEpgSearchDialog = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.ManageSearch, stringResource(R.string.epg_search), modifier = Modifier.size(20.dp))
+                        IconButton(onClick = { showEpgSearchDialog = true }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.ManageSearch, stringResource(R.string.epg_search), modifier = Modifier.size(18.dp))
                         }
                         IconButton(onClick = {
                             playlists.find { it.isSelected }?.let { viewModel.loadPlaylist(it.url) }
                             viewModel.refreshAllEpg()
-                        }) {
-                            Icon(Icons.Default.Refresh, "Refresh", modifier = Modifier.size(20.dp))
+                        }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Refresh, "Refresh", modifier = Modifier.size(18.dp))
                         }
                         if (isAuto && onYouTubeClick != null) {
-                            IconButton(onClick = onYouTubeClick, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = onYouTubeClick, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     imageVector = androidx.compose.material.icons.Icons.Default.PlayCircle,
                                     contentDescription = "YouTube",
                                     tint = androidx.compose.ui.graphics.Color(0xFFFF0000),
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                         if (isAuto && onRuTubeClick != null) {
-                            IconButton(onClick = onRuTubeClick, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = onRuTubeClick, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     imageVector = androidx.compose.material.icons.Icons.Default.OndemandVideo,
                                     contentDescription = "RuTube",
                                     tint = androidx.compose.ui.graphics.Color(0xFF00A2E8),
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                         if (isAuto && onBrowserClick != null) {
-                            IconButton(onClick = onBrowserClick, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = onBrowserClick, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     imageVector = androidx.compose.material.icons.Icons.Default.Public,
                                     contentDescription = "Browser",
                                     tint = androidx.compose.ui.graphics.Color(0xFF4285F4),
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
-                        IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings), modifier = Modifier.size(20.dp))
+                        IconButton(onClick = onSettingsClick, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings), modifier = Modifier.size(18.dp))
+                        }
+                        if (audioMiniPlayerEnabled && audioOnlyChannels.isNotEmpty() && audioMiniPlayerState.isDockedInTopBar) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp))
+                            com.kraftplay.openiptv.ui.main.AudioMiniPlayerSideBarChip(
+                                state = audioMiniPlayerState,
+                                audioChannels = audioOnlyChannels,
+                                bufferingLevel = bufferingLevel,
+                                onOpenChannel = openChannel
+                            )
                         }
                     }
                 }
@@ -777,7 +797,7 @@ fun MainScreen(
                             currentPrograms = currentPrograms,
                             bufferingLevel = bufferingLevel
                         )
-                        if (!audioMiniPlayerState.isDockedInTopBar || topBarPosition == "Left") {
+                        if (!audioMiniPlayerState.isDockedInTopBar) {
                             com.kraftplay.openiptv.ui.main.AudioMiniPlayerBar(
                                 state = audioMiniPlayerState,
                                 audioChannels = audioOnlyChannels,
@@ -921,6 +941,8 @@ gridState = channelGridState,
                                         bufferingLevel = bufferingLevel,
                                         isAudioEnabled = enablePreviewAudio,
                                         onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                        cardCornerRadius = cardCornerRadius,
+                                        epgProgressStyle = epgProgressStyle,
                                         modifier = Modifier.width(310.dp)
                                     )
                                 }
@@ -1006,6 +1028,8 @@ gridState = channelGridState,
                                         bufferingLevel = bufferingLevel,
                                         isAudioEnabled = enablePreviewAudio,
                                         onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                        cardCornerRadius = cardCornerRadius,
+                                        epgProgressStyle = epgProgressStyle,
                                         modifier = Modifier.width(310.dp)
                                     )
                                 }
@@ -1107,6 +1131,8 @@ gridState = channelGridState,
                                         bufferingLevel = bufferingLevel,
                                         isAudioEnabled = enablePreviewAudio,
                                         onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                        cardCornerRadius = cardCornerRadius,
+                                        epgProgressStyle = epgProgressStyle,
                                         modifier = Modifier.width(310.dp)
                                     )
                                 }
@@ -1208,6 +1234,8 @@ gridState = channelGridState,
                                                 bufferingLevel = bufferingLevel,
                                                 isAudioEnabled = enablePreviewAudio,
                                                 onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                                cardCornerRadius = cardCornerRadius,
+                                                epgProgressStyle = epgProgressStyle,
                                                 modifier = Modifier.width(310.dp)
                                             )
                                         }
@@ -1358,6 +1386,8 @@ gridState = channelGridState,
                                             bufferingLevel = bufferingLevel,
                                             isAudioEnabled = enablePreviewAudio,
                                             onToggleAudio = { viewModel.updateSetting("enable_preview_audio", !enablePreviewAudio) },
+                                            cardCornerRadius = cardCornerRadius,
+                                            epgProgressStyle = epgProgressStyle,
                                             modifier = Modifier.width(310.dp)
                                         )
                                     }

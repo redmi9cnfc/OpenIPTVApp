@@ -203,9 +203,11 @@ internal fun ExpressivePlaybackButton(
         return
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "playbackBtnAnim")
-    val continuousRotation by if (rotationEnabled) {
-        infiniteTransition.animateFloat(
+    val continuousRotation: Float
+    val wavePhase: Float
+    if (rotationEnabled) {
+        val infiniteTransition = rememberInfiniteTransition(label = "playbackBtnAnim")
+        continuousRotation = infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -213,11 +215,8 @@ internal fun ExpressivePlaybackButton(
                 repeatMode = RepeatMode.Restart
             ),
             label = "playRotAngle"
-        )
-    } else remember { mutableFloatStateOf(0f) }
-
-    val wavePhase by if (rotationEnabled) {
-        infiniteTransition.animateFloat(
+        ).value
+        wavePhase = infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = (2 * Math.PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -225,8 +224,11 @@ internal fun ExpressivePlaybackButton(
                 repeatMode = RepeatMode.Reverse
             ),
             label = "playWavePhase"
-        )
-    } else remember { mutableFloatStateOf(0f) }
+        ).value
+    } else {
+        continuousRotation = 0f
+        wavePhase = 0f
+    }
 
     val profile = remember(badgeShape) { parseShapeProfile(badgeShape) }
     val ampFraction = if (isFocused) 0.14f else 0.09f

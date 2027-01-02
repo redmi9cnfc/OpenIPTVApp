@@ -88,6 +88,15 @@ val LocalLiquidGlassEdgeMode = staticCompositionLocalOf { "Shine" }
  */
 object LiquidGlassEdgeState {
     var mode by mutableStateOf("Shine")
+
+    private val cachedShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        object : ThreadLocal<RuntimeShader>() {
+            override fun initialValue(): RuntimeShader = RuntimeShader(LIQUID_GLASS_EDGE_WARP_AGSL)
+        }
+    } else null
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun getOrCreateShader(): RuntimeShader = cachedShader!!.get()!!
 }
 
 /**
@@ -187,12 +196,11 @@ fun Modifier.liquidGlass(
                 val w = size.width
                 val h = size.height
                 if (w > 2f && h > 2f) {
-                    val shader = RuntimeShader(LIQUID_GLASS_EDGE_WARP_AGSL).apply {
-                        setFloatUniform("size", w, h)
-                        setFloatUniform("radius", cornerRadiusDp.toPx())
-                        setFloatUniform("edgeWidth", 10.dp.toPx().coerceAtMost(minOf(w, h) * 0.28f))
-                        setFloatUniform("strength", 3.5.dp.toPx())
-                    }
+                    val shader = LiquidGlassEdgeState.getOrCreateShader()
+                    shader.setFloatUniform("size", w, h)
+                    shader.setFloatUniform("radius", cornerRadiusDp.toPx())
+                    shader.setFloatUniform("edgeWidth", 10.dp.toPx().coerceAtMost(minOf(w, h) * 0.28f))
+                    shader.setFloatUniform("strength", 3.5.dp.toPx())
                     renderEffect = AndroidRenderEffect
                         .createRuntimeShaderEffect(shader, "content")
                         .asComposeRenderEffect()
@@ -520,7 +528,7 @@ fun InternetBackgroundLayer(
             val request = androidx.compose.runtime.remember(url) {
                 coil.request.ImageRequest.Builder(context)
                     .data(url)
-                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android TV) OpenIPTV/6.6")
+                    .addHeader("User-Agent", "Mozilla/5.0 (Linux; Android TV) OpenIPTV/6.7")
                     .allowHardware(false)
                     .size(1280, 720)
                     .crossfade(true)

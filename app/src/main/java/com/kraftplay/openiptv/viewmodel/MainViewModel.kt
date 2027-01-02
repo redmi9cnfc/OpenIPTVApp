@@ -282,6 +282,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val enableChannelPreview = MutableStateFlow(settingsRepo.getBoolean("enable_channel_preview", false))
     val enablePreviewAudio = MutableStateFlow(settingsRepo.getBoolean("enable_preview_audio", false))
     val audioMiniPlayerEnabled = MutableStateFlow(settingsRepo.getBoolean("audio_mini_player_enabled", false))
+    val showPlayerTracksButton = MutableStateFlow(settingsRepo.getBoolean("show_player_tracks_button", true))
+    val showPlayerSpeedButton = MutableStateFlow(settingsRepo.getBoolean("show_player_speed_button", true))
+    val showPlayerPipButton = MutableStateFlow(settingsRepo.getBoolean("show_player_pip_button", true))
+    val showPlayerAspectButton = MutableStateFlow(settingsRepo.getBoolean("show_player_aspect_button", true))
+    val showPlayerPinButton = MutableStateFlow(settingsRepo.getBoolean("show_player_pin_button", true))
+    val showPlayerFavoriteButton = MutableStateFlow(settingsRepo.getBoolean("show_player_favorite_button", true))
+    val showPlayerPrevNextButtons = MutableStateFlow(settingsRepo.getBoolean("show_player_prev_next_buttons", true))
+    val showPlayerArchiveButton = MutableStateFlow(settingsRepo.getBoolean("show_player_archive_button", true))
+    val showPlayerBackButton = MutableStateFlow(settingsRepo.getBoolean("show_player_back_button", true))
+    val showPlayerRecentChannels = MutableStateFlow(settingsRepo.getBoolean("show_player_recent_channels", true))
 
     val playbackSpeed = MutableStateFlow(1.0f)
     val audioVolumeBoost = MutableStateFlow(1.0f)
@@ -994,9 +1004,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         _epgStatus.value = if (validPrograms.isNotEmpty()) "LOADED:${validPrograms.size}:100%" else "EPG_UPDATED"
                     }
 
-                    // Prune/compact legacy SQLite rows after UI is already updated
+                    // Prune/compact legacy SQLite rows after UI is already updated (keep 14 days back & ahead for archive/guide)
                     runCatching {
-                        epgRepo.pruneAndCompact(now - 24L * 60L * 60L * 1000L, now + 7L * 24L * 60L * 60L * 1000L, compact = anyFetched)
+                        epgRepo.pruneAndCompact(now - 14L * 24L * 60L * 60L * 1000L, now + 14L * 24L * 60L * 60L * 1000L, compact = anyFetched)
                         updateEpgDbSize()
                     }
                 }
@@ -1212,6 +1222,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "icon_rotation_enabled" -> iconRotationEnabled.value = value
                     "dynamic_category_icons" -> dynamicCategoryIcons.value = value
                     "show_folder_header_and_back" -> showFolderHeaderAndBack.value = value
+                    "show_player_tracks_button" -> showPlayerTracksButton.value = value
+                    "show_player_speed_button" -> showPlayerSpeedButton.value = value
+                    "show_player_pip_button" -> showPlayerPipButton.value = value
+                    "show_player_aspect_button" -> showPlayerAspectButton.value = value
+                    "show_player_pin_button" -> showPlayerPinButton.value = value
+                    "show_player_favorite_button" -> showPlayerFavoriteButton.value = value
+                    "show_player_prev_next_buttons" -> showPlayerPrevNextButtons.value = value
+                    "show_player_archive_button" -> showPlayerArchiveButton.value = value
+                    "show_player_back_button" -> showPlayerBackButton.value = value
+                    "show_player_recent_channels" -> showPlayerRecentChannels.value = value
                 }
             }
             is Float -> {
@@ -1527,6 +1547,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getChannelArchivePrograms(channel: IptvChannel?): List<EpgProgram> =
         epgIndexUseCase.getArchivePrograms(channel, epgIndex)
+
+    /**
+     * Loads a wide EPG window (14 days back, 7 days ahead) directly from disk for a single channel
+     * so archive/guide dialogs show multi-day history and schedule without bloating startup RAM.
+     */
+    suspend fun loadChannelFullGuide(
+        channel: IptvChannel?,
+        windowPastMs: Long = 14L * 24L * 3600L * 1000L,
+        windowFutureMs: Long = 7L * 24L * 3600L * 1000L
+    ): List<EpgProgram> = withContext(Dispatchers.IO) {
+        if (channel == null) return@withContext emptyList()
+        val ids = buildSet {
+            channel.epgId?.lowercase(Locale.ROOT)?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            channel.tvgName?.lowercase(Locale.ROOT)?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            channel.name.lowercase(Locale.ROOT).trim().takeIf { it.isNotEmpty() }?.let(::add)
+            // Also include XMLTV channel IDs whose display names match this channel
+            val targets = toList().toSet()
+            if (targets.isNotEmpty()) {
+                for ((xmlId, names) in xmlTvChannelNamesMap) {
+                    if (names.any { it.lowercase(Locale.ROOT).trim() in targets }) {
+                        add(xmlId.lowercase(Locale.ROOT).trim())
+                    }
+                }
+            }
+        }
+        epgRepo.getProgramsForChannelIds(ids, windowPastMs, windowFutureMs)
+    }
 
     fun getChannelSchedule(url: String): Flow<List<EpgProgram>> = flow {
         val channel = allChannels.value.find { it.url == url }

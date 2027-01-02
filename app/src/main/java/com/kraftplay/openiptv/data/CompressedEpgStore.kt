@@ -179,6 +179,32 @@ class CompressedEpgStore(context: Context) {
         return result
     }
 
+    fun getProgramsForChannelIds(
+        channelIdsLower: Set<String>,
+        now: Long,
+        pastMs: Long,
+        futureMs: Long
+    ): List<EpgProgram> {
+        if (channelIdsLower.isEmpty()) return emptyList()
+        val minEnd = now - pastMs
+        val maxStart = now + futureMs
+        val result = ArrayList<EpgProgram>(256)
+        val files = storeDir.listFiles { f -> f.isFile && f.name.endsWith(".bin.gz") } ?: return emptyList()
+        for (file in files) {
+            readFileStreaming(file) { p ->
+                if (p.endTime > minEnd && p.startTime < maxStart) {
+                    val pId = p.channelIdLower.ifEmpty { p.channelId.lowercase(Locale.ROOT).trim() }
+                    if (pId in channelIdsLower) {
+                        result.add(p)
+                    }
+                }
+                true
+            }
+        }
+        result.sortBy { it.startTime }
+        return result
+    }
+
     fun searchPrograms(queryLower: String, now: Long, limit: Int = 300): List<EpgProgram> {
         val minEnd = now - 2592000000L // 30 days
         val result = ArrayList<EpgProgram>(minOf(limit, 64))
